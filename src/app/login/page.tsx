@@ -9,7 +9,9 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       : error === "Invalid login credentials"
         ? "Wrong email or password."
         : error === "Email not confirmed"
-          ? "Your email isn't confirmed yet. Ask the super admin to confirm it in Settings."
+          ? "Your email isn't confirmed yet. Open the invite link we emailed you, or use \"Forgot password?\" to get a new one."
+          : error === "idle"
+            ? "You were signed out after a few minutes of inactivity. Please sign in again."
           : error
             ? `Sign-in failed: ${String(error)}`
             : null;
@@ -48,7 +50,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <input className="input h-12 text-base" id="email" name="email" type="email" required autoComplete="email" autoCapitalize="none" />
           </div>
           <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-700" htmlFor="password">Password</label>
+            <div className="flex items-baseline justify-between">
+              <label className="block text-sm font-medium text-slate-700" htmlFor="password">Password</label>
+              <a href="/login/forgot" className="link text-sm">Forgot password?</a>
+            </div>
             <input className="input h-12 text-base" id="password" name="password" type="password" required autoComplete="current-password" />
           </div>
           <button className="btn h-12 w-full justify-center text-base" type="submit">Sign in</button>

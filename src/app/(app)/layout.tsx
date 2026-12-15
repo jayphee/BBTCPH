@@ -2,6 +2,7 @@ import { currentAdmin } from "@/lib/supabase/server";
 import { Suspense } from "react";
 import Logo from "@/components/Logo";
 import BranchSwitcher from "@/components/BranchSwitcher";
+import IdleLogout from "@/components/IdleLogout";
 import Sounds, { SoundToggle } from "@/components/Sounds";
 import NavLinks, { type NavItem } from "@/components/NavLinks";
 import { signOut } from "../login/actions";
@@ -20,10 +21,11 @@ const ICONS = {
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { supabase, email, isSuper, branch, branches } = await currentAdmin();
-  const [{ count: reqs }, { count: runs }, { count: hreqs }] = await Promise.all([
+  const [{ count: reqs }, { count: runs }, { count: hreqs }, { data: idle }] = await Promise.all([
     supabase.from("employee_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("payroll_runs").select("*", { count: "exact", head: true }).eq("status", "submitted"),
     supabase.from("holiday_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
+    supabase.from("app_settings").select("idle_logout_minutes").maybeSingle(),
   ]);
   const nav: NavItem[] = [
     { href: "/", label: "Dashboard", icon: ICONS.home },
@@ -39,6 +41,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <Suspense><Sounds /></Suspense>
+      <IdleLogout minutes={Number(idle?.idle_logout_minutes ?? 5)} />
       <aside className="flex flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r print:hidden">
         <div className="px-5 pb-3 pt-5">
           <Logo className="h-14" />

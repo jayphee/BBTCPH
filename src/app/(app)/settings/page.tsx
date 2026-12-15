@@ -1,6 +1,6 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES, ratesFromSettings } from "@/lib/payroll";
-import { confirmUser, createUser, resetPassword, resetRates, saveBranches, saveRates, setRole, setUserBranch } from "./actions";
+import { confirmUser, createUser, sendPasswordReset, resetRates, saveBranches, saveRates, setRole, setUserBranch } from "./actions";
 import LockNote from "@/components/LockNote";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -100,11 +100,17 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </p>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
-          <h2 className="h2 sm:col-span-4">Payslip</h2>
+          <h2 className="h2 sm:col-span-4">Payslip and security</h2>
           <div>
             <label className="label" htmlFor="payment_mode">Mode of payment printed on payslips</label>
             <input className="input" id="payment_mode" name="payment_mode" defaultValue={settings?.payment_mode ?? "Cash"} disabled={ro} />
             {ro && <LockNote />}
+          </div>
+          <div>
+            <label className="label" htmlFor="idle_logout_minutes">Sign out after inactivity (minutes)</label>
+            <input className="input" id="idle_logout_minutes" name="idle_logout_minutes" type="number" min={1} max={480}
+              defaultValue={settings?.idle_logout_minutes ?? 5} disabled={ro} required />
+            {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Standard: 5 minutes</p>}
           </div>
         </section>
         {isSuper && (
@@ -141,6 +147,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         {isSuper && <button className="btn">Save branches</button>}
       </form>
 
+      {isSuper && (
       <section className="card space-y-3">
         <div>
           <h2 className="h2">Users</h2>
@@ -151,7 +158,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         </div>
         <div className="overflow-x-auto">
         <table className="table">
-          <thead><tr><th>Email</th><th>Role</th><th>Branch</th><th>Email confirmed</th><th>Last sign-in</th>{isSuper && <th />}</tr></thead>
+          <thead><tr><th>Email</th><th>Role</th><th>Branch</th><th>Status</th><th>Last sign-in</th>{isSuper && <th />}</tr></thead>
           <tbody>
             {users.map((u) => {
               const me = u.email === email;
@@ -172,9 +179,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                       ) : (branches.find((b) => b.id === u.branch_id)?.name ?? "Not assigned")}
                   </td>
                   <td>
-                    {u.confirmed ? <span className="badge bg-green-100 text-green-800">Confirmed</span> : (
+                    {u.confirmed ? <span className="badge bg-green-100 text-green-800">Active</span> : (
                       <div className="flex items-center gap-2">
-                        <span className="badge bg-amber-100 text-amber-800">Not confirmed</span>
+                        <span className="badge bg-amber-100 text-amber-800">Invite sent</span>
                         {isSuper && <form action={confirmUser.bind(null, u.user_id)}><button className="link text-xs">Confirm now</button></form>}
                       </div>
                     )}
@@ -187,11 +194,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                       <details className="relative text-xs">
                         <summary className="link cursor-pointer list-none">Manage</summary>
                         <div className="absolute right-0 z-10 mt-2 w-64 space-y-2 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
-                          <form action={resetPassword.bind(null, u.user_id)} className="space-y-1">
-                            <label className="label">New password</label>
-                            <input className="input" name="password" type="text" minLength={8} required autoComplete="off" />
-                            <button className="btn-secondary w-full justify-center">Set password</button>
+                          <form action={sendPasswordReset.bind(null, u.email)}>
+                            <button className="btn-secondary w-full justify-center">
+                              {u.confirmed ? "Email a password reset link" : "Resend invite email"}
+                            </button>
                           </form>
+                          <p className="text-[11px] text-slate-500">They choose their own password from the link.</p>
                           {!me && (
                             <>
                               <form action={setRole.bind(null, u.user_id, u.role === "super_admin" ? "admin" : "super_admin")}>
@@ -216,13 +224,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         {isSuper ? (
           <form action={createUser} className="grid gap-3 rounded-lg border border-red-100 bg-red-50/40 p-4 sm:grid-cols-6">
             <h3 className="font-semibold sm:col-span-6">Add a user</h3>
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-3">
               <label className="label" htmlFor="new_email">Email</label>
               <input className="input" id="new_email" name="email" type="email" required autoComplete="off" autoCapitalize="none" />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="new_password">Password (at least 8 characters)</label>
-              <input className="input" id="new_password" name="password" type="text" minLength={8} required autoComplete="off" />
             </div>
             <div>
               <label className="label" htmlFor="new_role">Role</label>
@@ -237,14 +241,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
-            <label className="flex items-center gap-2 text-sm sm:col-span-4">
-              <input type="checkbox" name="confirm" defaultChecked />
-              Confirm the email now (they can sign in right away, no confirmation email needed)
-            </label>
-            <div className="sm:col-span-2 sm:text-right"><button className="btn">Create user</button></div>
+            <div className="flex items-end"><button className="btn w-full justify-center">Send invite</button></div>
+            <p className="text-xs text-slate-500 sm:col-span-6">
+              We email them a link to set their own password. Opening it confirms their email. Links expire after a day;
+              use Manage → Resend invite email if needed.
+            </p>
           </form>
-        ) : <LockNote text="Only a super admin can add users or change their branch." />}
+        ) : null}
       </section>
+      )}
 
       <section className="card space-y-2">
         <h2 className="h2">Deleted records</h2>

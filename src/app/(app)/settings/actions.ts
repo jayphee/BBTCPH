@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireSuperAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES } from "@/lib/payroll";
+import { sendSetPasswordEmail } from "@/lib/supabase/email";
 
 const PERCENT = ["sss_employee_rate", "sss_employer_rate", "philhealth_rate", "pagibig_employee_rate", "pagibig_employer_rate"];
 const AMOUNT = ["sss_min_msc", "sss_max_msc", "philhealth_floor", "philhealth_ceiling", "pagibig_max_salary"];
@@ -18,6 +19,8 @@ export async function saveRates(formData: FormData) {
   const cutoff = Number(formData.get("thirteenth_month_cutoff"));
   if (month >= 1 && month <= 12) row.thirteenth_month_month = month;
   if (cutoff === 1 || cutoff === 2) row.thirteenth_month_cutoff = cutoff;
+  const idle = Math.round(Number(formData.get("idle_logout_minutes")));
+  if (idle >= 1 && idle <= 480) row.idle_logout_minutes = idle;
   const { error } = await supabase.from("app_settings").update(row).eq("id", true);
   revalidatePath("/settings");
   redirect(`/settings?${error ? `error=${encodeURIComponent(error.message)}` : "notice=Settings saved. New and recomputed payrolls use them."}`);
@@ -68,28 +71,28 @@ export async function saveBranches(formData: FormData) {
 
 export async function createUser(formData: FormData) {
   const { supabase } = await requireSuperAdmin();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const { error } = await supabase.rpc("create_app_user", {
-    p_email: String(formData.get("email") ?? ""),
-    p_password: String(formData.get("password") ?? ""),
+    p_email: email,
     p_role: formData.get("role") === "super_admin" ? "super_admin" : "admin",
     p_branch: String(formData.get("branch_id") ?? "") || null,
-    p_confirm: formData.get("confirm") === "on",
   });
-  back(error, formData.get("confirm") === "on"
-    ? "User created. They can sign in now."
-    : "User created. Confirm their email here before they can sign in.");
+  if (error) back(error, "");
+  const sent = await sendSetPasswordEmail(email);
+  if (sent.error) back({ message: `User added, but the invite email failed: ${sent.error.message}. Try Manage → Resend invite email later.` }, "");
+  back(null, `Invite sent to ${email}. They set their own password from the email.`);
 }
 
 export async function confirmUser(userId: string) {
   const { supabase } = await requireSuperAdmin();
   const { error } = await supabase.rpc("confirm_app_user", { p_user: userId });
-  back(error, "Email confirmed. They can sign in now.");
+  back(error, "Email confirmed.");
 }
 
-export async function resetPassword(userId: string, formData: FormData) {
-  const { supabase } = await requireSuperAdmin();
-  const { error } = await supabase.rpc("set_app_user_password", { p_user: userId, p_password: String(formData.get("password") ?? "") });
-  back(error, "Password changed.");
+export async function sendPasswordReset(email: string) {
+  await requireSuperAdmin();
+  const { error } = await sendSetPasswordEmail(email);
+  back(error, `Email sent to ${email}.`);
 }
 
 export async function setUserBranch(userId: string, formData: FormData) {
