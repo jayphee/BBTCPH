@@ -20,7 +20,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         {message && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{message}</p>}
         <div>
           <label className="label" htmlFor="email">Email</label>
-          <input className="input" id="email" name="email" type="email" required autoComplete="email" />
+          <input className="input" id="email" name="email" type="email" required autoComplete="email" autoCapitalize="none" />
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>

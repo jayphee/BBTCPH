@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 export async function signIn(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({
-    email: String(formData.get("email")),
+    email: String(formData.get("email")).trim().toLowerCase(),
     password: String(formData.get("password")),
   });
   if (error) redirect(`/login?error=${encodeURIComponent(error.message)}`);
@@ -15,7 +15,7 @@ export async function signIn(formData: FormData) {
 export async function signUp(formData: FormData) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
-    email: String(formData.get("email")),
+    email: String(formData.get("email")).trim().toLowerCase(),
     password: String(formData.get("password")),
   });
   if (error) redirect(`/login/signup?error=${encodeURIComponent(error.message)}`);
