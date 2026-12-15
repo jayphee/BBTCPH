@@ -37,7 +37,9 @@ Rates are in `src/lib/payroll/rates.ts`. When an agency changes its rates, updat
 ## Setup
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the Supabase SQL editor, run each file in `supabase/migrations/` in order (0001, 0002, 0003).
+2. In the Supabase SQL editor, run each file in `supabase/migrations/` in order (0001 to 0004).
+   **Demo mode:** 0004 lets anyone sign up on the site and become an admin. Before entering real payroll data, run
+   `update app_settings set open_signup = false;` and delete demo accounts under Authentication > Users.
 3. In Supabase > Authentication > Users, add a user (email + password) for each admin. Then, in the SQL editor:
    ```sql
    insert into admins select id from auth.users where email = 'owner@example.com';

@@ -25,6 +25,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <input className="input" id="password" name="password" type="password" required autoComplete="current-password" />
         </div>
         <button className="btn w-full justify-center" type="submit">Sign in</button>
+        <a href="/login/signup" className="block text-center text-sm text-emerald-700 hover:underline">Create an account</a>
       </form>
     </main>
   );
