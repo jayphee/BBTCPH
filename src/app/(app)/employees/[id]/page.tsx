@@ -18,7 +18,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   const { id } = await params;
   const sp = await searchParams;
   const year = Number(sp.year) || Number(todayPH().slice(0, 4));
-  const { supabase, isSuper } = await currentAdmin();
+  const { supabase, isSuper, branches } = await currentAdmin();
   const { data } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const e = data as Employee;
@@ -233,7 +233,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
 
       <details className="card" open={Boolean(sp.edit)}>
         <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
-        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} /></div>
+        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} /></div>
       </details>
     </div>
   );

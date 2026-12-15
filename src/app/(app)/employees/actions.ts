@@ -14,7 +14,7 @@ const BOOL = ["thirteenth_month_eligible", "tax_exempt", "no_sss", "no_philhealt
 const norm = (v: unknown) => (v == null ? "" : String(v).replace(/^(\d{2}:\d{2}):00$/, "$1"));
 
 export async function saveEmployee(id: string | null, formData: FormData) {
-  const { supabase, isSuper } = await currentAdmin();
+  const { supabase, isSuper, branch } = await currentAdmin();
   const row: Record<string, unknown> = {};
   for (const k of TEXT) {
     const v = String(formData.get(k) ?? "").trim();
@@ -51,11 +51,15 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   }
 
   row.updated_at = new Date().toISOString();
+  const branchId = String(formData.get("branch_id") ?? "");
+  if (branchId) row.branch_id = branchId;
+  const moved = Boolean(branchId && branch && branchId !== branch.id);
   const { error } = id
     ? await supabase.from("employees").update(row).eq("id", id)
     : await supabase.from("employees").insert(row);
   if (error) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent(error.message)}`);
   revalidatePath("/employees");
+  if (moved) redirect(`/employees?notice=${encodeURIComponent("Saved. The employee now belongs to the other branch; switch branch to see them.")}`);
   redirect(id ? `/employees/${id}?notice=Saved.` : "/employees?notice=Employee added.");
 }
 

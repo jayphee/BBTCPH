@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 700" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <!-- bubbles -->
+  <g stroke-width="2" opacity=".22">
+    <circle cx="80" cy="90" r="10"/><circle cx="130" cy="150" r="5"/><circle cx="520" cy="80" r="14"/>
+    <circle cx="470" cy="140" r="6"/><circle cx="300" cy="60" r="4"/><circle cx="560" cy="190" r="4"/>
+    <circle cx="40" cy="220" r="5"/><circle cx="210" cy="110" r="8"/>
+  </g>
+  <!-- Mayon-style volcano and hills -->
+  <g stroke-width="2" opacity=".3">
+    <path d="M300 430 L420 245 Q432 230 444 245 L570 430"/>
+    <path d="M425 246 q-6 -18 6 -28 q12 -10 4 -26" opacity=".8"/>
+    <path d="M0 440 Q120 380 240 430 T480 425 T600 410"/>
+  </g>
+  <!-- route with pins -->
+  <path d="M60 640 C 180 560, 300 620, 400 560 S 540 520, 570 470" stroke-width="2.5" stroke-dasharray="2 12" opacity=".55"/>
+  <g stroke-width="2.5" opacity=".9">
+    <path d="M60 640 c0 -14 -18 -24 -18 -40 a18 18 0 0 1 36 0 c0 16 -18 26 -18 40z"/>
+    <circle cx="60" cy="600" r="6"/>
+    <path d="M570 470 c0 -14 -18 -24 -18 -40 a18 18 0 0 1 36 0 c0 16 -18 26 -18 40z"/>
+    <circle cx="570" cy="430" r="6"/>
+  </g>
+  <g fill="#fff" stroke="none" font-family="Arial, sans-serif" font-size="15" font-weight="700" letter-spacing="2" opacity=".85">
+    <text x="90" y="606">DAET</text>
+    <text x="440" y="436">LEGAZPI</text>
+  </g>
+  <!-- delivery truck -->
+  <g stroke-width="3">
+    <rect x="150" y="455" width="170" height="85" rx="8"/>
+    <path d="M320 480 h45 l30 32 v28 h-75z"/>
+    <path d="M332 490 h28 l18 20 h-46z" opacity=".7"/>
+    <circle cx="195" cy="545" r="15"/><circle cx="195" cy="545" r="5"/>
+    <circle cx="358" cy="545" r="15"/><circle cx="358" cy="545" r="5"/>
+    <path d="M130 560 h290" opacity=".5"/>
+    <path d="M110 500 h25 M100 515 h30 M115 530 h18" opacity=".45"/>
+    <!-- bottle on the truck -->
+    <path d="M232 470 h10 v12 q12 6 12 20 v28 h-34 v-28 q0 -14 12 -20z" stroke-width="2.5"/>
+    <path d="M220 505 h34" stroke-width="2" opacity=".7"/>
+  </g>
+  <!-- crate of bottles -->
+  <g stroke-width="3">
+    <path d="M405 305 v-34 q0 -10 6 -14 v-14 h8 v14 q6 4 6 14 v34"/>
+    <path d="M435 305 v-40 q0 -10 6 -14 v-16 h8 v16 q6 4 6 14 v40"/>
+    <path d="M465 305 v-34 q0 -10 6 -14 v-14 h8 v14 q6 4 6 14 v34"/>
+    <rect x="395" y="300" width="110" height="60" rx="6"/>
+    <path d="M395 322 h110 M432 300 v60 M468 300 v60" opacity=".55"/>
+  </g>
+  <!-- glass with foam -->
+  <g stroke-width="3">
+    <path d="M90 300 h70 l-8 105 q-1 10 -11 10 h-32 q-10 0 -11 -10z"/>
+    <path d="M85 300 q0 -22 22 -20 q6 -16 24 -10 q16 -12 30 6 q16 2 12 24" />
+    <path d="M160 330 h14 q14 0 14 16 v22 q0 16 -14 16 h-18" opacity=".8"/>
+    <circle cx="112" cy="350" r="3" opacity=".6"/><circle cx="130" cy="372" r="2.5" opacity=".6"/><circle cx="120" cy="388" r="2" opacity=".6"/>
+  </g>
+</svg>

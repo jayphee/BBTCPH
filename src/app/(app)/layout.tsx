@@ -1,6 +1,7 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { Suspense } from "react";
 import Logo from "@/components/Logo";
+import BranchSwitcher from "@/components/BranchSwitcher";
 import Sounds, { SoundToggle } from "@/components/Sounds";
 import NavLinks, { type NavItem } from "@/components/NavLinks";
 import { signOut } from "../login/actions";
@@ -18,7 +19,7 @@ const ICONS = {
 };
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { supabase, email, isSuper } = await currentAdmin();
+  const { supabase, email, isSuper, branch, branches } = await currentAdmin();
   const [{ count: reqs }, { count: runs }, { count: hreqs }] = await Promise.all([
     supabase.from("employee_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("payroll_runs").select("*", { count: "exact", head: true }).eq("status", "submitted"),
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="px-5 pb-3 pt-5">
           <Logo className="h-14" />
           <div className="mt-1 text-xs font-medium uppercase tracking-widest text-slate-400">Payroll</div>
+          <BranchSwitcher branches={branches} current={branch} isSuper={isSuper} />
         </div>
         <nav className="flex flex-1 flex-wrap gap-1 px-3 pb-3 md:flex-col md:flex-nowrap md:overflow-y-auto">
           <NavLinks items={nav} />
@@ -54,7 +56,14 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-6xl">
+          {isSuper && branch && (
+            <div className="mb-3 flex justify-end print:hidden">
+              <span className="badge bg-red-50 text-red-800">Viewing {branch.name} branch</span>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );

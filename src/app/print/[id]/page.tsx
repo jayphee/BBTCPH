@@ -8,6 +8,8 @@ import Logo from "@/components/Logo";
 
 const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "BTTC";
 
+type BranchInfo = { name: string; address: string; tin: string };
+
 export default async function PrintPayslips({ params, searchParams }: PageProps<"/print/[id]">) {
   const { id } = await params;
   const { employee } = await searchParams;
@@ -22,7 +24,11 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
       </main>
     );
   }
-  const { data: settings } = await supabase.from("app_settings").select("payment_mode").maybeSingle();
+  const [{ data: settings }, { data: branchData }] = await Promise.all([
+    supabase.from("app_settings").select("payment_mode").maybeSingle(),
+    supabase.from("branches").select("name, address, tin").eq("id", run.branch_id).maybeSingle(),
+  ]);
+  const branch = (branchData ?? null) as BranchInfo | null;
   const mode = settings?.payment_mode ?? "Cash";
   let q = supabase.from("payslips").select("*").eq("payroll_run_id", id);
   if (employee) q = q.eq("employee_id", String(employee));
@@ -40,9 +46,9 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
         <PrintButton />
       </div>
       {slips.map((s) => (
-        <div key={s.id} className="break-after-page">
-          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} copy="EMPLOYEE'S COPY" />
-          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} copy="COMPANY'S COPY" />
+        <div key={s.id} className="break-after-page last:break-after-auto">
+          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} branch={branch} copy="EMPLOYEE'S COPY" />
+          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} branch={branch} copy="COMPANY'S COPY" />
         </div>
       ))}
     </div>
@@ -57,7 +63,9 @@ function Row({ label, value, bold }: { label: string; value: number; bold?: bool
   );
 }
 
-function PayslipCard({ slip, run, copy, mode }: { slip: Payslip; run: PayrollRun; copy: string; mode: string }) {
+function PayslipCard({ slip, run, copy, mode, branch }: {
+  slip: Payslip; run: PayrollRun; copy: string; mode: string; branch: BranchInfo | null;
+}) {
   const d = slip.details;
   const e = slip.employee_snapshot;
   const t = d.thirteenth;
@@ -92,9 +100,16 @@ function PayslipCard({ slip, run, copy, mode }: { slip: Payslip; run: PayrollRun
         <div>
           <Logo className="h-9" />
           {COMPANY !== "BTTC" && <div className="text-xs font-bold">{COMPANY}</div>}
+          {branch && (
+            <div className="mb-0.5 text-[10px] leading-snug text-slate-700">
+              {branch.address && <div>{branch.address}</div>}
+              {branch.tin && <div>TIN: {branch.tin}</div>}
+            </div>
+          )}
           <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>
         <div className="text-right">
+          {branch && <div className="text-xs">Branch: <b>{branch.name}</b></div>}
           <div>{t ? `Year ${run.period_start.slice(0, 4)}` : `Period: ${formatDate(run.period_start)} to ${formatDate(run.period_end)}`}</div>
           <div>Pay date: {formatDate(run.pay_date)}</div>
         </div>

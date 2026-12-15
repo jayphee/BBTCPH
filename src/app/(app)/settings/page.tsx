@@ -1,6 +1,6 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES, ratesFromSettings } from "@/lib/payroll";
-import { resetRates, saveRates, setRole } from "./actions";
+import { confirmUser, createUser, resetPassword, resetRates, saveBranches, saveRates, setRole, setUserBranch } from "./actions";
 import LockNote from "@/components/LockNote";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -27,11 +27,14 @@ function Num({ name, label, value, std, percent, disabled }: {
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const { notice, error } = await searchParams;
-  const { supabase, isSuper, email } = await currentAdmin();
-  const [{ data: settings }, { data: admins }] = await Promise.all([
+  const { supabase, isSuper, email, branch, branches } = await currentAdmin();
+  const [{ data: settings }, { data: userData }] = await Promise.all([
     supabase.from("app_settings").select("*").maybeSingle(),
-    supabase.from("admins").select("user_id, email, role, created_at").order("created_at"),
+    supabase.rpc("list_app_users"),
   ]);
+  const users = (userData ?? []) as {
+    user_id: string; email: string; role: string; branch_id: string | null; confirmed: boolean; last_sign_in_at: string | null;
+  }[];
   const { data: deletions } = await supabase.from("deletion_log").select("*").order("deleted_at", { ascending: false }).limit(20);
   const r = ratesFromSettings(settings);
   const d = DEFAULT_RATES;
@@ -97,17 +100,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </p>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
-          <h2 className="h2 sm:col-span-4">Payslip and accounts</h2>
+          <h2 className="h2 sm:col-span-4">Payslip</h2>
           <div>
             <label className="label" htmlFor="payment_mode">Mode of payment printed on payslips</label>
             <input className="input" id="payment_mode" name="payment_mode" defaultValue={settings?.payment_mode ?? "Cash"} disabled={ro} />
             {ro && <LockNote />}
           </div>
-          <label className="flex items-center gap-2 text-sm sm:col-span-3">
-            <input type="checkbox" name="open_signup" defaultChecked={Boolean(settings?.open_signup)} disabled={ro} />
-            Allow anyone to create an admin account from the sign-in page (demo only)
-          </label>
-          {ro && <div className="sm:col-span-4 -mt-2"><LockNote /></div>}
         </section>
         {isSuper && (
           <div className="flex gap-2">
@@ -117,35 +115,135 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         )}
       </form>
 
-      <section className="card space-y-2">
-        <h2 className="h2">Users</h2>
-        <p className="text-sm text-slate-600">
-          <b>Admins</b> log attendance, prepare payroll and request employee changes. <b>Super admins</b> also approve
-          employee changes and payroll, and manage settings.
-        </p>
+      <form action={saveBranches} className="card space-y-3">
+        <div>
+          <h2 className="h2">Branches</h2>
+          <p className="text-sm text-slate-600">The address and TIN print under the BTTC logo on that branch&apos;s payslips.</p>
+        </div>
+        {branches.map((b) => (
+          <div key={b.id} className="grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-6">
+            <div className="sm:col-span-1">
+              <label className="label" htmlFor={`name_${b.id}`}>Branch</label>
+              <input className="input" id={`name_${b.id}`} name={`name_${b.id}`} defaultValue={b.name} required disabled={ro} />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="label" htmlFor={`address_${b.id}`}>Address</label>
+              <input className="input" id={`address_${b.id}`} name={`address_${b.id}`} defaultValue={b.address}
+                placeholder="e.g. Vinzons Ave., Daet, Camarines Norte" disabled={ro} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor={`tin_${b.id}`}>TIN</label>
+              <input className="input" id={`tin_${b.id}`} name={`tin_${b.id}`} defaultValue={b.tin} placeholder="000-000-000-00000" disabled={ro} />
+            </div>
+            {ro && <div className="sm:col-span-6 -mt-2"><LockNote /></div>}
+          </div>
+        ))}
+        {isSuper && <button className="btn">Save branches</button>}
+      </form>
+
+      <section className="card space-y-3">
+        <div>
+          <h2 className="h2">Users</h2>
+          <p className="text-sm text-slate-600">
+            <b>Admins</b> log attendance, prepare payroll and request employee changes, and only see their own branch.{" "}
+            <b>Super admins</b> see every branch, approve changes and payroll, and manage settings.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
         <table className="table">
-          <thead><tr><th>Email</th><th>Role</th><th /></tr></thead>
+          <thead><tr><th>Email</th><th>Role</th><th>Branch</th><th>Email confirmed</th><th>Last sign-in</th>{isSuper && <th />}</tr></thead>
           <tbody>
-            {(admins ?? []).map((a) => (
-              <tr key={a.user_id}>
-                <td>{a.email}{a.email === email && <span className="ml-1 text-xs text-slate-400">(you)</span>}</td>
-                <td>{a.role === "super_admin" ? "Super admin" : "Admin"}</td>
-                <td>
-                  {isSuper && a.email !== email && (
-                    <div className="flex gap-3 text-xs">
-                      <form action={setRole.bind(null, a.user_id, a.role === "super_admin" ? "admin" : "super_admin")}>
-                        <button className="link">{a.role === "super_admin" ? "Make admin" : "Make super admin"}</button>
-                      </form>
-                      <form action={setRole.bind(null, a.user_id, "remove")}>
-                        <button className="text-red-600 hover:underline">Remove access</button>
-                      </form>
-                    </div>
+            {users.map((u) => {
+              const me = u.email === email;
+              return (
+                <tr key={u.user_id} className="align-top">
+                  <td>{u.email}{me && <span className="ml-1 text-xs text-slate-400">(you)</span>}</td>
+                  <td>{u.role === "super_admin" ? "Super admin" : "Admin"}</td>
+                  <td>
+                    {u.role === "super_admin" ? <span className="text-slate-500">All branches</span>
+                      : isSuper ? (
+                        <form action={setUserBranch.bind(null, u.user_id)} className="flex items-center gap-1">
+                          <select className="input py-1 text-sm" name="branch_id" defaultValue={u.branch_id ?? ""}>
+                            <option value="" disabled>Choose…</option>
+                            {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                          </select>
+                          <button className="link text-xs">Set</button>
+                        </form>
+                      ) : (branches.find((b) => b.id === u.branch_id)?.name ?? "Not assigned")}
+                  </td>
+                  <td>
+                    {u.confirmed ? <span className="badge bg-green-100 text-green-800">Confirmed</span> : (
+                      <div className="flex items-center gap-2">
+                        <span className="badge bg-amber-100 text-amber-800">Not confirmed</span>
+                        {isSuper && <form action={confirmUser.bind(null, u.user_id)}><button className="link text-xs">Confirm now</button></form>}
+                      </div>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap text-xs text-slate-500">
+                    {u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleString("en-PH", { timeZone: "Asia/Manila" }) : "Never"}
+                  </td>
+                  {isSuper && (
+                    <td>
+                      <details className="relative text-xs">
+                        <summary className="link cursor-pointer list-none">Manage</summary>
+                        <div className="absolute right-0 z-10 mt-2 w-64 space-y-2 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+                          <form action={resetPassword.bind(null, u.user_id)} className="space-y-1">
+                            <label className="label">New password</label>
+                            <input className="input" name="password" type="text" minLength={8} required autoComplete="off" />
+                            <button className="btn-secondary w-full justify-center">Set password</button>
+                          </form>
+                          {!me && (
+                            <>
+                              <form action={setRole.bind(null, u.user_id, u.role === "super_admin" ? "admin" : "super_admin")}>
+                                <button className="link">{u.role === "super_admin" ? "Make admin" : "Make super admin"}</button>
+                              </form>
+                              <form action={setRole.bind(null, u.user_id, "remove")}>
+                                <button className="text-red-600 hover:underline">Remove access</button>
+                              </form>
+                            </>
+                          )}
+                        </div>
+                      </details>
+                    </td>
                   )}
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
+        </div>
+
+        {isSuper ? (
+          <form action={createUser} className="grid gap-3 rounded-lg border border-red-100 bg-red-50/40 p-4 sm:grid-cols-6">
+            <h3 className="font-semibold sm:col-span-6">Add a user</h3>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="new_email">Email</label>
+              <input className="input" id="new_email" name="email" type="email" required autoComplete="off" autoCapitalize="none" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="new_password">Password (at least 8 characters)</label>
+              <input className="input" id="new_password" name="password" type="text" minLength={8} required autoComplete="off" />
+            </div>
+            <div>
+              <label className="label" htmlFor="new_role">Role</label>
+              <select className="input" id="new_role" name="role" defaultValue="admin">
+                <option value="admin">Admin</option>
+                <option value="super_admin">Super admin</option>
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="new_branch">Branch</label>
+              <select className="input" id="new_branch" name="branch_id" defaultValue={branch?.id}>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            <label className="flex items-center gap-2 text-sm sm:col-span-4">
+              <input type="checkbox" name="confirm" defaultChecked />
+              Confirm the email now (they can sign in right away, no confirmation email needed)
+            </label>
+            <div className="sm:col-span-2 sm:text-right"><button className="btn">Create user</button></div>
+          </form>
+        ) : <LockNote text="Only a super admin can add users or change their branch." />}
       </section>
 
       <section className="card space-y-2">

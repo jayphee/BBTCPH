@@ -1,6 +1,7 @@
 import type { Employee } from "@/lib/types";
 import { WEEKDAYS } from "@/lib/format";
 import { saveEmployee } from "./actions";
+import type { Branch } from "@/lib/supabase/server";
 
 function Field({ name, label, e, type = "text", required, step }: {
   name: keyof Employee; label: string; e?: Employee | null; type?: string; required?: boolean; step?: string;
@@ -22,7 +23,9 @@ function Check({ name, label, e, defaultOn }: { name: keyof Employee; label: str
   );
 }
 
-export default function EmployeeForm({ employee: e, error, isSuper = true }: { employee?: Employee | null; error?: string; isSuper?: boolean }) {
+export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId }: {
+  employee?: Employee | null; error?: string; isSuper?: boolean; branches?: Branch[]; branchId?: string;
+}) {
   return (
     <form action={saveEmployee.bind(null, e?.id ?? null)} className="space-y-4">
       {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
@@ -54,6 +57,14 @@ export default function EmployeeForm({ employee: e, error, isSuper = true }: { e
 
       <section className="card grid gap-3 sm:grid-cols-3">
         <h2 className="font-semibold sm:col-span-3">Employment and pay</h2>
+        {isSuper && branches.length > 1 && (
+          <div>
+            <label className="label" htmlFor="branch_id">Branch</label>
+            <select className="input" id="branch_id" name="branch_id" defaultValue={e?.branch_id ?? branchId}>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </div>
+        )}
         <Field name="position" label="Position" e={e} />
         <Field name="department" label="Department" e={e} />
         <div>

@@ -28,6 +28,7 @@ export interface Employee {
   no_philhealth: boolean;
   no_pagibig: boolean;
   thirteenth_month_eligible: boolean;
+  branch_id: string;
   sss_no: string | null;
   philhealth_no: string | null;
   pagibig_no: string | null;
@@ -80,6 +81,7 @@ export interface PayrollRun {
   pay_date: string;
   cutoff: 1 | 2;
   kind: "regular" | "thirteenth_month";
+  branch_id: string;
   status: "draft" | "submitted" | "finalized" | "paid";
   created_at: string;
   finalized_at: string | null;

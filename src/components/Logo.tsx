@@ -2,7 +2,7 @@
 export default function Logo({ className = "h-8", light = false }: { className?: string; light?: boolean }) {
   const ink = light ? "#ffffff" : "#b91c1c";
   return (
-    <svg viewBox="0 0 132 40" className={className} role="img" aria-label="BTTC">
+    <svg viewBox="0 0 94 40" className={className} role="img" aria-label="BTTC">
       <text
         x="0" y="29" fill={ink}
         style={{ font: "800 30px var(--font-geist-sans), Arial, sans-serif", letterSpacing: "4px" }}

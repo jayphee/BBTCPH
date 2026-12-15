@@ -3,12 +3,18 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+/** Cookie holding the branch a super admin is looking at. Admins always see their own branch. */
+export const BRANCH_COOKIE = "bttc-branch";
+
 export async function createClient() {
   const cookieStore = await cookies();
+  const branch = cookieStore.get(BRANCH_COOKIE)?.value;
   return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      // The database reads this header to decide which branch's data a super admin sees.
+      global: branch && /^[0-9a-f-]{36}$/i.test(branch) ? { headers: { "x-branch": branch } } : undefined,
       cookies: {
         getAll: () => cookieStore.getAll(),
         setAll(cookiesToSet) {
@@ -35,17 +41,24 @@ export async function requireAdmin() {
 
 export type Role = "admin" | "super_admin";
 
-/** The signed-in admin with their role. Redirects to login if not an admin. */
+export interface Branch { id: string; name: string; address: string; tin: string; sort: number }
+
+/** The signed-in admin with their role and the branch they are working in. Redirects to login if not an admin. */
 export async function currentAdmin() {
   const supabase = await requireAdmin();
   const { data: claims } = await supabase.auth.getClaims();
-  const { data } = await supabase
-    .from("admins")
-    .select("role, email")
-    .eq("user_id", String(claims?.claims.sub))
-    .maybeSingle();
+  const [{ data }, { data: branchId }, { data: branchData }] = await Promise.all([
+    supabase.from("admins").select("role, email").eq("user_id", String(claims?.claims.sub)).maybeSingle(),
+    supabase.rpc("current_branch"),
+    supabase.from("branches").select("*").order("sort").order("name"),
+  ]);
   const role = (data?.role ?? "admin") as Role;
-  return { supabase, role, email: (data?.email as string | null) ?? null, isSuper: role === "super_admin" };
+  const branches = (branchData ?? []) as Branch[];
+  const branch = branches.find((b) => b.id === branchId) ?? null;
+  return {
+    supabase, role, email: (data?.email as string | null) ?? null, isSuper: role === "super_admin",
+    branch, branches,
+  };
 }
 
 /** For actions only a super admin may take. */
