@@ -56,6 +56,8 @@ export function buildPayslip(args: {
   deductions: Deduction[];
   adjustments: Adjustment[];
   rates?: StatutoryRates;
+  /** Extra earnings added by the system, e.g. 13th month pay. */
+  extra?: { taxable?: { label: string; amount: number }[]; nonTaxable?: { label: string; amount: number }[] };
 }): { details: PayslipDetails; snapshot: EmployeeSnapshot } {
   const { employee: e, run } = args;
   const holidayByDate = new Map(args.holidays.map((h) => [h.date, h.type]));
@@ -108,8 +110,8 @@ export function buildPayslip(args: {
     .map((d) => ({ label: d.type, amount: deductionAmount(d), deductionId: d.id }))
     .filter((d) => d.amount > 0);
 
-  const taxableAllowanceItems = items("taxable_allowance");
-  const nonTaxableAllowanceItems = items("nontaxable_allowance");
+  const taxableAllowanceItems = [...(args.extra?.taxable ?? []), ...items("taxable_allowance")];
+  const nonTaxableAllowanceItems = [...(args.extra?.nonTaxable ?? []), ...items("nontaxable_allowance")];
   const deductionItems = [...recurring, ...items("deduction")];
 
   const result = computePayslip({

@@ -9,7 +9,7 @@ const TEXT = [
   "sss_no", "philhealth_no", "pagibig_no", "tin", "bank_name", "bank_account_no",
   "emergency_contact_name", "emergency_contact_phone", "notes",
 ] as const;
-const BOOL = ["tax_exempt", "no_sss", "no_philhealth", "no_pagibig"] as const;
+const BOOL = ["thirteenth_month_eligible", "tax_exempt", "no_sss", "no_philhealth", "no_pagibig"] as const;
 
 const norm = (v: unknown) => (v == null ? "" : String(v).replace(/^(\d{2}:\d{2}):00$/, "$1"));
 

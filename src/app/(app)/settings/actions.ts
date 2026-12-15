@@ -15,6 +15,10 @@ export async function saveRates(formData: FormData) {
   for (const k of AMOUNT) row[k] = Number(formData.get(k));
   row.payment_mode = String(formData.get("payment_mode") || "Cash");
   row.open_signup = formData.get("open_signup") === "on";
+  const month = Number(formData.get("thirteenth_month_month"));
+  const cutoff = Number(formData.get("thirteenth_month_cutoff"));
+  if (month >= 1 && month <= 12) row.thirteenth_month_month = month;
+  if (cutoff === 1 || cutoff === 2) row.thirteenth_month_cutoff = cutoff;
   const { error } = await supabase.from("app_settings").update(row).eq("id", true);
   revalidatePath("/settings");
   redirect(`/settings?${error ? `error=${encodeURIComponent(error.message)}` : "notice=Settings saved. New and recomputed payrolls use them."}`);

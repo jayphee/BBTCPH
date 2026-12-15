@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { currentAdmin, requireAdmin, requireSuperAdmin } from "@/lib/supabase/server";
-import { buildPayslip, isEmployedDuring, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth } from "@/lib/payroll";
+import { buildPayslip, isEmployedDuring, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth, thirteenthMonthItems } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>;
@@ -92,6 +92,23 @@ async function thirteenthRows(supabase: Supabase, run: PayrollRun) {
     .filter((row) => row.details.grossPay > 0);
 }
 
+/** Basic salary each employee earned in this year's regular payrolls before the given run. */
+async function basicEarnedEarlierThisYear(supabase: Supabase, run: PayrollRun) {
+  const year = run.period_start.slice(0, 4);
+  const { data: runs } = await supabase.from("payroll_runs").select("id").eq("kind", "regular")
+    .gte("period_start", `${year}-01-01`).lt("period_start", run.period_start);
+  const runIds = (runs ?? []).map((r) => r.id);
+  const earned = new Map<string, number>();
+  if (!runIds.length) return earned;
+  const { data: slips } = await supabase.from("payslips").select("employee_id, details").in("payroll_run_id", runIds);
+  for (const s of (slips ?? []) as Pick<Payslip, "employee_id" | "details">[]) {
+    const d = s.details;
+    const basic = d.basicEarned ?? d.basicPay - d.absenceDeduction - d.lateUndertimeDeduction;
+    earned.set(s.employee_id, (earned.get(s.employee_id) ?? 0) + basic);
+  }
+  return earned;
+}
+
 /** (Re)computes every payslip in a draft run from the current employee, attendance and deduction data. */
 async function generate(supabase: Supabase, runId: string) {
   const { data: runData } = await supabase.from("payroll_runs").select("*").eq("id", runId).single();
@@ -109,17 +126,43 @@ async function generate(supabase: Supabase, runId: string) {
   ]);
   const rates = ratesFromSettings(settings.data);
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
+  const adjustments = (adj.data ?? []) as Adjustment[];
+
+  // 13th month pay is added automatically to the payday chosen in Settings.
+  const s13 = settings.data as { thirteenth_month_month?: number; thirteenth_month_cutoff?: number } | null;
+  const is13thPayday =
+    Number(run.period_start.slice(5, 7)) === Number(s13?.thirteenth_month_month ?? 12) &&
+    Number(run.cutoff) === Number(s13?.thirteenth_month_cutoff ?? 1);
+  const earnedBefore = is13thPayday ? await basicEarnedEarlierThisYear(supabase, run) : new Map<string, number>();
 
   const rows = employees.map((employee) => {
-    const { details, snapshot } = buildPayslip({
+    const args = {
       employee,
       run,
       attendance: (att.data ?? []) as AttendanceRow[],
       holidays: (hol.data ?? []) as Holiday[],
       deductions: (ded.data ?? []) as Deduction[],
-      adjustments: (adj.data ?? []) as Adjustment[],
+      adjustments,
       rates,
-    });
+    };
+    let { details, snapshot } = buildPayslip(args);
+    if (is13thPayday && employee.thirteenth_month_eligible !== false) {
+      const priorBasic = adjustments
+        .filter((a) => a.employee_id === employee.id && a.kind === "prior_basic")
+        .reduce((t, a) => t + Number(a.amount), 0);
+      const basicTotal = round2((earnedBefore.get(employee.id) ?? 0) + priorBasic + details.basicEarned);
+      const items = thirteenthMonthItems(basicTotal);
+      if (items.amount > 0) {
+        const note = ` (₱${basicTotal.toLocaleString("en-PH", { minimumFractionDigits: 2 })} basic ÷ 12)`;
+        ({ details, snapshot } = buildPayslip({
+          ...args,
+          extra: {
+            nonTaxable: items.nonTaxable.map((i) => ({ ...i, label: i.label + note })),
+            taxable: items.taxable,
+          },
+        }));
+      }
+    }
     return {
       payroll_run_id: runId,
       employee_id: employee.id,

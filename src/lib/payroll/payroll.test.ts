@@ -190,3 +190,12 @@ describe("custom rates from Settings", () => {
     expect(pagibig(20_000, rates).employee).toBe(100);
   });
 });
+
+import { thirteenthMonthItems } from "./thirteenth";
+describe("13th month inside the payroll", () => {
+  it("is prorated from basic earned and split at 90,000", () => {
+    expect(thirteenthMonthItems(60_000)).toEqual({ amount: 5_000, nonTaxable: [{ label: "13th month pay", amount: 5_000 }], taxable: [] });
+    expect(thirteenthMonthItems(1_200_000).taxable).toEqual([{ label: "13th month pay (taxable excess)", amount: 10_000 }]);
+    expect(thirteenthMonthItems(0).nonTaxable).toEqual([]);
+  });
+});

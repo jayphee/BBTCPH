@@ -3,18 +3,21 @@ import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, money, runTitle, WEEKDAYS } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
-import type { Employee, EmployeeRequest, PayrollRun } from "@/lib/types";
+import type { Employee, EmployeeRequest, HolidayRequest, PayrollRun } from "@/lib/types";
+import HolidayRequestCard from "@/components/HolidayRequestCard";
 import StatusBadge from "@/components/StatusBadge";
 import { reviewRequest } from "../employees/actions";
 
 export default async function ApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const { notice, error } = await searchParams;
   const { supabase, isSuper } = await currentAdmin();
-  const [{ data: reqData }, { data: runData }, { data: recent }] = await Promise.all([
+  const [{ data: reqData }, { data: runData }, { data: recent }, { data: holData }] = await Promise.all([
     supabase.from("employee_requests").select("*").eq("status", "pending").order("requested_at"),
     supabase.from("payroll_runs").select("*").eq("status", "submitted").order("period_start"),
     supabase.from("employee_requests").select("*").neq("status", "pending").order("reviewed_at", { ascending: false }).limit(10),
+    supabase.from("holiday_requests").select("*").eq("status", "pending").order("requested_at"),
   ]);
+  const holidayRequests = (holData ?? []) as HolidayRequest[];
   const requests = (reqData ?? []) as EmployeeRequest[];
   const ids = [...new Set([...requests, ...((recent ?? []) as EmployeeRequest[])].map((r) => r.employee_id).filter(Boolean))] as string[];
   const { data: empData } = ids.length ? await supabase.from("employees").select("*").in("id", ids) : { data: [] };
@@ -81,7 +84,7 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
               </table>
               {isSuper && (
                 <div className="flex flex-wrap gap-2">
-                  <form action={reviewRequest.bind(null, r.id, true)}><button className="btn">Approve</button></form>
+                  <form action={reviewRequest.bind(null, r.id, true)}><button className="btn" data-sound="approve">Approve</button></form>
                   <form action={reviewRequest.bind(null, r.id, false)} className="flex gap-2">
                     <input className="input w-60" name="note" placeholder="Reason (optional)" />
                     <button className="btn-secondary">Reject</button>
@@ -92,6 +95,12 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
           );
         })}
         {!requests.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="h2">Holiday changes waiting for approval ({holidayRequests.length})</h2>
+        {holidayRequests.map((r) => <HolidayRequestCard key={r.id} r={r} isSuper={isSuper} back="/approvals" />)}
+        {!holidayRequests.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
       </section>
 
       <section className="space-y-2">

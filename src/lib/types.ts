@@ -27,6 +27,7 @@ export interface Employee {
   no_sss: boolean;
   no_philhealth: boolean;
   no_pagibig: boolean;
+  thirteenth_month_eligible: boolean;
   sss_no: string | null;
   philhealth_no: string | null;
   pagibig_no: string | null;
@@ -161,4 +162,16 @@ export interface EmployeeLog {
   changed_by: string | null;
   approved_by: string | null;
   changed_at: string;
+}
+
+export interface HolidayRequest {
+  id: string;
+  action: "add" | "edit" | "remove";
+  original_date: string | null;
+  data: Partial<Holiday>;
+  status: "pending" | "approved" | "rejected";
+  requested_by: string;
+  requested_at: string;
+  reviewed_by: string | null;
+  review_note: string | null;
 }

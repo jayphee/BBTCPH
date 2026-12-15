@@ -14,10 +14,10 @@ function Field({ name, label, e, type = "text", required, step }: {
   );
 }
 
-function Check({ name, label, e }: { name: keyof Employee; label: string; e?: Employee | null }) {
+function Check({ name, label, e, defaultOn }: { name: keyof Employee; label: string; e?: Employee | null; defaultOn?: boolean }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={Boolean(e?.[name])} /> {label}
+      <input type="checkbox" name={name} defaultChecked={e ? Boolean(e[name]) : Boolean(defaultOn)} /> {label}
     </label>
   );
 }
@@ -97,6 +97,7 @@ export default function EmployeeForm({ employee: e, error, isSuper = true }: { e
           </select>
         </div>
         <div className="space-y-1 sm:col-span-3">
+          <Check name="thirteenth_month_eligible" label="Eligible for 13th month pay" e={e} defaultOn />
           <Check name="tax_exempt" label="Exempt from withholding tax (e.g. minimum wage earner)" e={e} />
           <Check name="no_sss" label="No SSS contribution" e={e} />
           <Check name="no_philhealth" label="No PhilHealth contribution" e={e} />
@@ -118,7 +119,10 @@ export default function EmployeeForm({ employee: e, error, isSuper = true }: { e
         </div>
       </section>
 
-      <button className="btn" type="submit">{isSuper ? "Save employee" : "Submit for approval"}</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn" type="submit">{isSuper ? "Save employee" : "Submit for approval"}</button>
+        {!isSuper && <p className="text-xs text-slate-500">A super admin must approve this before it takes effect.</p>}
+      </div>
     </form>
   );
 }

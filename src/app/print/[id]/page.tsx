@@ -90,7 +90,7 @@ function PayslipCard({ slip, run, copy, mode }: { slip: Payslip; run: PayrollRun
     <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black print:h-[138mm]">
       <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
         <div>
-          <Logo className="h-6" />
+          <Logo className="h-9" />
           {COMPANY !== "BTTC" && <div className="text-xs font-bold">{COMPANY}</div>}
           <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>

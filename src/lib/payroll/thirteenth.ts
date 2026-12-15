@@ -5,6 +5,21 @@ import type { PayslipResult } from "./compute";
 export const THIRTEENTH_MONTH_EXEMPT = 90_000;
 
 /**
+ * 13th month pay paid inside a regular payroll: one twelfth of the basic salary earned in the year so far
+ * (which prorates it automatically), split into its tax-free part and any taxable excess.
+ */
+export function thirteenthMonthItems(basicEarnedThisYear: number) {
+  const amount = round2(Math.max(0, basicEarnedThisYear) / 12);
+  const exempt = Math.min(THIRTEENTH_MONTH_EXEMPT, amount);
+  const excess = round2(amount - exempt);
+  return {
+    amount,
+    nonTaxable: exempt > 0 ? [{ label: "13th month pay", amount: exempt }] : [],
+    taxable: excess > 0 ? [{ label: "13th month pay (taxable excess)", amount: excess }] : [],
+  };
+}
+
+/**
  * 13th month pay = total basic salary earned in the calendar year / 12 (PD 851).
  * Basic salary excludes overtime, holiday and night premiums, and allowances,
  * and is net of absences and lates.

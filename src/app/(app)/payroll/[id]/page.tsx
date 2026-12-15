@@ -34,7 +34,9 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const draft = run.status === "draft";
   const printable = run.status === "finalized" || run.status === "paid";
   const is13th = run.kind === "thirteenth_month";
-  const kinds = (is13th ? ["prior_basic", "deduction"] : ["taxable_allowance", "nontaxable_allowance", "deduction"]) as (keyof typeof KIND_LABEL)[];
+  const has13th = !is13th && slips.some((s) => s.details.nonTaxableAllowanceItems?.some((i) => i.label.startsWith("13th month")));
+  const kinds = (is13th ? ["prior_basic", "deduction"]
+    : ["taxable_allowance", "nontaxable_allowance", "deduction", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
 
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
@@ -95,6 +97,12 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
       </div>
       {error && <p className="error">{String(error)}</p>}
       {notice && <p className="notice">{String(notice)}</p>}
+      {has13th && (
+        <p className="notice">
+          This payday includes 13th month pay (basic pay earned this year ÷ 12). For months paid before this system,
+          add the employee&apos;s earlier basic salary below as &quot;{KIND_LABEL.prior_basic}&quot;.
+        </p>
+      )}
       {draft && (
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-800">
           Draft. Click Recompute after changing attendance, employees or loans.{" "}

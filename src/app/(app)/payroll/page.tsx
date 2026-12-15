@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, runTitle, todayPH } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
-import { createRun, createThirteenthRun } from "./actions";
+import { createRun } from "./actions";
 import StatusBadge from "@/components/StatusBadge";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -10,7 +10,11 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
   const { error, notice } = await searchParams;
   const supabase = await requireAdmin();
-  const { data } = await supabase.from("payroll_runs").select("*").order("period_start", { ascending: false });
+  const [{ data }, { data: settings }] = await Promise.all([
+    supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }),
+    supabase.from("app_settings").select("thirteenth_month_month, thirteenth_month_cutoff").maybeSingle(),
+  ]);
+  const s13 = { month: Number(settings?.thirteenth_month_month ?? 12), cutoff: Number(settings?.thirteenth_month_cutoff ?? 1) };
   const [y, m, d] = todayPH().split("-").map(Number);
 
   return (
@@ -31,15 +35,11 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
         </div>
         <button className="btn">Generate payroll</button>
       </form>
-      <form action={createThirteenthRun} className="card flex flex-wrap items-end gap-3">
-        <div><label className="label">13th month pay for year</label><input className="input w-24" type="number" name="year" defaultValue={y} /></div>
-        <div><label className="label">Pay date (by Dec 24)</label><input className="input" type="date" name="pay_date" defaultValue={`${y}-12-24`} /></div>
-        <button className="btn">Generate 13th month pay</button>
-        <p className="w-full text-xs text-slate-500">
-          Uses the basic pay earned in this year&apos;s payrolls. For months paid before this system, add each
-          employee&apos;s earlier basic salary inside the 13th month run.
-        </p>
-      </form>
+      <p className="notice">
+        13th month pay is added automatically to the {s13.cutoff === 1 ? "15th" : "30th"} payday of {MONTHS[s13.month - 1]}{" "}
+        for employees marked eligible. It is prorated: basic pay earned this year ÷ 12. Change the payday in{" "}
+        <Link className="link" href="/settings">Settings</Link>.
+      </p>
       <div className="card overflow-x-auto p-0">
         <table className="table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Status</th></tr></thead>

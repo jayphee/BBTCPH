@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-red-50 via-stone-50 to-white p-4">
       <form action={signIn} className="card w-full max-w-sm space-y-4 p-6 shadow-lg">
         <div className="text-center">
-          <Logo className="mx-auto h-12" />
+          <Logo className="mx-auto h-20" />
           <p className="mt-2 text-sm text-slate-500">Payroll · sign in to continue</p>
         </div>
         {message && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{message}</p>}

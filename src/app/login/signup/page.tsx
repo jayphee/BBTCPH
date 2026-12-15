@@ -13,7 +13,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/login/sig
     <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-red-50 via-stone-50 to-white p-4">
       <div className="card w-full max-w-sm space-y-4 p-6 shadow-lg">
         <div className="text-center">
-          <Logo className="mx-auto h-12" />
+          <Logo className="mx-auto h-20" />
           <p className="mt-2 text-sm text-slate-500">Create an admin account</p>
         </div>
         {!open ? (

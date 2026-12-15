@@ -12,7 +12,7 @@ export default async function Dashboard() {
   const current = payPeriod(y, m, d <= 15 ? 1 : 2);
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [emps, att, runs, reqs, deds, hols, logs] = await Promise.all([
+  const [emps, att, runs, reqs, deds, hols, logs, hreqs] = await Promise.all([
     supabase.from("employees").select("*").eq("status", "active"),
     supabase.from("attendance").select("*").eq("date", today),
     supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }).limit(12),
@@ -20,6 +20,7 @@ export default async function Dashboard() {
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("holidays").select("*").gte("date", today).order("date").limit(4),
     supabase.from("employee_logs").select("*").order("changed_at", { ascending: false }).limit(6),
+    supabase.from("holiday_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const employees = (emps.data ?? []) as Employee[];
   const attendance = (att.data ?? []) as AttendanceRow[];
@@ -44,7 +45,7 @@ export default async function Dashboard() {
   const currentRun = allRuns.find((r) => r.period_start === current.start && r.kind !== "thirteenth_month");
   const submitted = allRuns.filter((r) => r.status === "submitted");
   const approvedNotReleased = allRuns.filter((r) => r.status === "finalized");
-  const pendingReqs = reqs.count ?? 0;
+  const pendingReqs = (reqs.count ?? 0) + (hreqs.count ?? 0);
 
   const birthdays = employees
     .filter((e) => e.birth_date && e.birth_date.slice(5, 7) === today.slice(5, 7))
@@ -54,7 +55,7 @@ export default async function Dashboard() {
   if (notLogged > 0) todo.push({ text: `${notLogged} of ${working.length} working today have no time in yet`, href: `/attendance?date=${today}`, cta: "Log attendance" });
   if (!currentRun) todo.push({ text: `Payroll for ${formatDate(current.start)} to ${formatDate(current.end)} not started`, href: "/payroll", cta: "Generate payroll" });
   if (isSuper && submitted.length) todo.push({ text: `${submitted.length} payroll${submitted.length > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
-  if (isSuper && pendingReqs) todo.push({ text: `${pendingReqs} employee change${pendingReqs > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
+  if (isSuper && pendingReqs) todo.push({ text: `${pendingReqs} employee/holiday change${pendingReqs > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
   if (!isSuper && (submitted.length || pendingReqs)) todo.push({ text: `${submitted.length + pendingReqs} item(s) waiting for super admin approval`, href: "/approvals", cta: "View" });
   for (const r of approvedNotReleased) todo.push({ text: `${runTitle(r)} is approved: print payslips and release salaries`, href: `/payroll/${r.id}`, cta: "Open" });
 

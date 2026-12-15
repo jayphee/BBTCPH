@@ -1,5 +1,7 @@
 import { currentAdmin } from "@/lib/supabase/server";
+import { Suspense } from "react";
 import Logo from "@/components/Logo";
+import Sounds, { SoundToggle } from "@/components/Sounds";
 import NavLinks, { type NavItem } from "@/components/NavLinks";
 import { signOut } from "../login/actions";
 
@@ -17,16 +19,17 @@ const ICONS = {
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { supabase, email, isSuper } = await currentAdmin();
-  const [{ count: reqs }, { count: runs }] = await Promise.all([
+  const [{ count: reqs }, { count: runs }, { count: hreqs }] = await Promise.all([
     supabase.from("employee_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("payroll_runs").select("*", { count: "exact", head: true }).eq("status", "submitted"),
+    supabase.from("holiday_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const nav: NavItem[] = [
     { href: "/", label: "Dashboard", icon: ICONS.home },
     { href: "/attendance", label: "Attendance", icon: ICONS.clock },
     { href: "/employees", label: "Employees", icon: ICONS.people },
     { href: "/payroll", label: "Payroll", icon: ICONS.payroll },
-    { href: "/approvals", label: "Approvals", icon: ICONS.check, badge: (reqs ?? 0) + (runs ?? 0) },
+    { href: "/approvals", label: "Approvals", icon: ICONS.check, badge: (reqs ?? 0) + (runs ?? 0) + (hreqs ?? 0) },
     { href: "/leave", label: "Leave", icon: ICONS.calendar },
     { href: "/deductions", label: "Loans & deductions", icon: ICONS.coins },
     { href: "/holidays", label: "Holidays", icon: ICONS.flag },
@@ -34,9 +37,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ];
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
+      <Suspense><Sounds /></Suspense>
       <aside className="flex flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r print:hidden">
         <div className="px-5 pb-3 pt-5">
-          <Logo className="h-9" />
+          <Logo className="h-14" />
           <div className="mt-1 text-xs font-medium uppercase tracking-widest text-slate-400">Payroll</div>
         </div>
         <nav className="flex flex-1 flex-wrap gap-1 px-3 pb-3 md:flex-col md:flex-nowrap md:overflow-y-auto">
@@ -45,6 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
           <div className="truncate font-medium text-slate-700">{email}</div>
           <div>{isSuper ? "Super admin" : "Admin"}</div>
+          <SoundToggle />
           <form action={signOut}><button className="mt-1 text-red-700 hover:underline">Sign out</button></form>
         </div>
       </aside>

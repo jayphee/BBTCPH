@@ -1,6 +1,9 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES, ratesFromSettings } from "@/lib/payroll";
 import { resetRates, saveRates, setRole } from "./actions";
+import LockNote from "@/components/LockNote";
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function Num({ name, label, value, std, percent, disabled }: {
   name: string; label: string; value: number; std: number; percent?: boolean; disabled: boolean;
@@ -17,6 +20,7 @@ function Num({ name, label, value, std, percent, disabled }: {
       <p className={`mt-0.5 text-xs ${shown === (percent ? +(std * 100).toFixed(2) : std) ? "text-slate-400" : "font-medium text-amber-700"}`}>
         Standard: {standard}
       </p>
+      {disabled && <LockNote />}
     </div>
   );
 }
@@ -37,7 +41,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     <div className="space-y-6">
       <div>
         <h1 className="h1">Settings</h1>
-        {ro && <p className="text-sm text-slate-600">Only a super admin can change settings.</p>}
+        {ro && <p className="text-sm text-slate-600">You can view these settings. Only a super admin can change them.</p>}
       </div>
       {notice && <p className="notice">{String(notice)}</p>}
       {error && <p className="error">{String(error)}</p>}
@@ -69,15 +73,41 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </div>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
+          <h2 className="h2 sm:col-span-4">13th month pay</h2>
+          <div>
+            <label className="label" htmlFor="thirteenth_month_month">Release month</label>
+            <select className="input" id="thirteenth_month_month" name="thirteenth_month_month"
+              defaultValue={settings?.thirteenth_month_month ?? 12} disabled={ro}>
+              {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+            </select>
+            {ro && <LockNote />}
+          </div>
+          <div>
+            <label className="label" htmlFor="thirteenth_month_cutoff">Payday</label>
+            <select className="input" id="thirteenth_month_cutoff" name="thirteenth_month_cutoff"
+              defaultValue={settings?.thirteenth_month_cutoff ?? 1} disabled={ro}>
+              <option value={1}>15th</option>
+              <option value={2}>30th</option>
+            </select>
+            {ro && <LockNote />}
+          </div>
+          <p className="text-sm text-slate-600 sm:col-span-2 sm:self-center">
+            Added automatically to that payroll for employees marked eligible. Prorated: basic pay earned this
+            year ÷ 12. The first ₱90,000 is tax-free.
+          </p>
+        </section>
+        <section className="card grid gap-3 sm:grid-cols-4">
           <h2 className="h2 sm:col-span-4">Payslip and accounts</h2>
           <div>
             <label className="label" htmlFor="payment_mode">Mode of payment printed on payslips</label>
             <input className="input" id="payment_mode" name="payment_mode" defaultValue={settings?.payment_mode ?? "Cash"} disabled={ro} />
+            {ro && <LockNote />}
           </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-3">
             <input type="checkbox" name="open_signup" defaultChecked={Boolean(settings?.open_signup)} disabled={ro} />
             Allow anyone to create an admin account from the sign-in page (demo only)
           </label>
+          {ro && <div className="sm:col-span-4 -mt-2"><LockNote /></div>}
         </section>
         {isSuper && (
           <div className="flex gap-2">
