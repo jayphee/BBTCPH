@@ -64,9 +64,26 @@ export default function EmployeeForm({ employee: e, error }: { employee?: Employ
         </div>
         <Field name="hire_date" label="Hire date" e={e} type="date" />
         <Field name="separation_date" label="Separation date" e={e} type="date" />
-        <Field name="monthly_rate" label="Monthly rate (₱)" e={e} type="number" step="0.01" required />
         <div>
-          <label className="label" htmlFor="days_per_year">Work days per year (for daily rate)</label>
+          <label className="label" htmlFor="pay_basis">Pay basis</label>
+          <select className="input" id="pay_basis" name="pay_basis" defaultValue={e?.pay_basis ?? "hourly"}>
+            <option value="hourly">Hourly (paid for hours worked)</option>
+            <option value="monthly">Monthly (fixed salary)</option>
+          </select>
+        </div>
+        <Field name="hourly_rate" label="Hourly rate (₱), if hourly" e={e} type="number" step="0.01" />
+        <Field name="monthly_rate" label="Monthly rate (₱), if monthly" e={e} type="number" step="0.01" />
+        <div>
+          <label className="label" htmlFor="shift_start">Shift start</label>
+          <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "08:00"} />
+        </div>
+        <div>
+          <label className="label" htmlFor="shift_end">Shift end</label>
+          <input className="input" id="shift_end" name="shift_end" type="time" defaultValue={e?.shift_end?.slice(0, 5) ?? "17:00"} />
+        </div>
+        <Field name="break_minutes" label="Unpaid break (minutes)" e={e} type="number" />
+        <div>
+          <label className="label" htmlFor="days_per_year">Work days per year (monthly only, for daily rate)</label>
           <select className="input" id="days_per_year" name="days_per_year" defaultValue={e?.days_per_year ?? 313}>
             <option value={313}>313 (6 days a week)</option>
             <option value={261}>261 (5 days a week)</option>

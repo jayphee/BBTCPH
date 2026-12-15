@@ -20,6 +20,13 @@ export interface AttendanceDay {
 }
 
 export interface EmployeePayInfo {
+  /**
+   * "hourly": paid for the hours actually worked (no work, no pay), plus unworked regular holidays and paid leave.
+   * "monthly": fixed semi-monthly pay with deductions for absences, late and undertime.
+   */
+  payBasis?: "monthly" | "hourly";
+  /** Used when payBasis is "hourly". */
+  hourlyRate?: number;
   monthlyRate: number;
   /**
    * Equivalent days per year used to get the daily rate from the monthly rate.
@@ -56,6 +63,11 @@ export interface PayslipInput {
 
 export interface PayslipResult {
   rates: { monthly: number; daily: number; hourly: number };
+  payBasis: "monthly" | "hourly";
+  /** Regular hours paid this period (hourly-paid only). */
+  regularHours: number;
+  /** Pay for unworked regular holidays and paid leave, included in basicPay (hourly-paid only). */
+  paidNotWorked: number;
   basicPay: number;
   notEmployedDays: number;
   notEmployedDeduction: number;
@@ -106,9 +118,10 @@ const sum = (items?: PayItem[]) => round2((items ?? []).reduce((t, i) => t + i.a
 
 export function computePayslip(input: PayslipInput): PayslipResult {
   const { employee: emp, cutoff, attendance } = input;
-  const monthly = emp.monthlyRate;
-  const daily = (monthly * 12) / emp.daysPerYear;
-  const hourly = daily / 8;
+  const isHourly = emp.payBasis === "hourly";
+  const monthly = isHourly ? 0 : emp.monthlyRate;
+  const hourly = isHourly ? (emp.hourlyRate ?? 0) : (monthly * 12) / emp.daysPerYear / 8;
+  const daily = hourly * 8;
   const perMinute = hourly / 60;
   const restDaysPaid = emp.daysPerYear >= 365;
 
@@ -119,10 +132,38 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   let otPay = 0;
   let ndHours = 0;
   let ndPay = 0;
+  let regularHours = 0;
+  let hourlyBasic = 0;
+  let paidNotWorked = 0;
 
   for (const day of attendance) {
     const kind = dayKind(day.holiday, day.isRestDay);
     const mult = DAY_MULTIPLIERS[kind];
+
+    if (isHourly) {
+      const regularHoliday = day.holiday === "regular" || day.holiday === "double";
+      if (day.status !== "present") {
+        // Paid leave, and regular holidays on working days, are paid 8 hours even when not worked.
+        if (day.status === "paid_leave" || (regularHoliday && !day.isRestDay)) {
+          const paidHours = day.holiday === "double" && day.status !== "paid_leave" ? 16 : 8;
+          hourlyBasic += paidHours * hourly;
+          paidNotWorked += paidHours * hourly;
+        }
+        continue;
+      }
+      const hours = Math.min(8, day.hoursWorked ?? 8);
+      regularHours += hours;
+      hourlyBasic += hours * hourly;
+      premium += (mult.work - 1) * hourly * hours;
+      lateUndertimeMinutes += (day.lateMinutes ?? 0) + (day.undertimeMinutes ?? 0);
+      const ot = day.overtimeHours ?? 0;
+      otHours += ot;
+      otPay += ot * hourly * mult.ot;
+      const nd = day.nightDiffHours ?? 0;
+      ndHours += nd;
+      ndPay += nd * hourly * mult.work * NIGHT_DIFF_RATE;
+      continue;
+    }
 
     if (day.status === "absent" || day.status === "unpaid_leave") {
       // Monthly pay already covers holidays (the 261/313 factors count them as paid days),
@@ -149,11 +190,12 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     ndPay += nd * hourly * mult.work * NIGHT_DIFF_RATE;
   }
 
-  const basicPay = cutoffShare(monthly, cutoff);
-  const notEmployedDays = input.notEmployedDays ?? 0;
+  const basicPay = isHourly ? round2(hourlyBasic) : cutoffShare(monthly, cutoff);
+  const notEmployedDays = isHourly ? 0 : (input.notEmployedDays ?? 0);
   const notEmployedDeduction = round2(Math.min(basicPay, notEmployedDays * daily));
   const absenceDeduction = round2(Math.min(basicPay - notEmployedDeduction, absenceDays * daily));
-  const lateUndertimeDeduction = round2(lateUndertimeMinutes * perMinute);
+  // Hourly-paid employees are simply not paid for the time they were late; nothing more is deducted.
+  const lateUndertimeDeduction = isHourly ? 0 : round2(lateUndertimeMinutes * perMinute);
   const basicEarned = round2(Math.max(0, basicPay - notEmployedDeduction - absenceDeduction - lateUndertimeDeduction));
   const holidayRestDayPremium = round2(premium);
   const overtimePay = round2(otPay);
@@ -175,9 +217,10 @@ export function computePayslip(input: PayslipInput): PayslipResult {
 
   // Contributions are computed on the monthly rate and split across both paydays.
   // For someone hired or separated mid-period, the rate is reduced to the part of the period they were employed.
+  // Hourly-paid: the monthly basis is this period's basic pay times two (two paydays a month).
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
-  const base = round2(monthly * employedShare);
-  const none = employedShare <= 0;
+  const base = isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
+  const none = isHourly ? basicPay <= 0 : employedShare <= 0;
   const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base);
   const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base);
   const piM = emp.noPagibig || none ? { employee: 0, employer: 0 } : pagibig(base);
@@ -205,6 +248,9 @@ export function computePayslip(input: PayslipInput): PayslipResult {
 
   return {
     rates: { monthly, daily: round2(daily), hourly: round2(hourly) },
+    payBasis: isHourly ? "hourly" : "monthly",
+    regularHours,
+    paidNotWorked: round2(paidNotWorked),
     basicPay,
     notEmployedDays,
     notEmployedDeduction,

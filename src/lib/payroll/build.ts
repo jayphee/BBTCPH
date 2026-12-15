@@ -11,6 +11,7 @@ import type {
 import { computePayslip, type AttendanceDay } from "./compute";
 import { round2 } from "./money";
 import { datesBetween, weekday } from "./period";
+import { hoursFromTimes } from "./time";
 
 export function employeeName(e: Pick<Employee, "last_name" | "first_name" | "middle_name">) {
   return `${e.last_name}, ${e.first_name}${e.middle_name ? ` ${e.middle_name.charAt(0)}.` : ""}`;
@@ -27,6 +28,8 @@ export function snapshot(e: Employee): EmployeeSnapshot {
     pagibig_no: e.pagibig_no,
     tin: e.tin,
     monthly_rate: Number(e.monthly_rate),
+    pay_basis: e.pay_basis,
+    hourly_rate: Number(e.hourly_rate),
   };
 }
 
@@ -57,17 +60,35 @@ export function buildPayslip(args: {
 
   const attendance: AttendanceDay[] = args.attendance
     .filter((a) => a.employee_id === e.id && a.date >= run.period_start && a.date <= run.period_end)
-    .map((a) => ({
-      date: a.date,
-      holiday: holidayByDate.get(a.date) ?? "none",
-      isRestDay: weekday(a.date) === e.rest_day,
-      status: a.status,
-      hoursWorked: Number(a.hours_worked),
-      lateMinutes: a.late_minutes,
-      undertimeMinutes: a.undertime_minutes,
-      overtimeHours: Number(a.overtime_hours),
-      nightDiffHours: Number(a.night_diff_hours),
-    }));
+    .map((a) => {
+      const fromTimes =
+        a.status === "present" && a.time_in && a.time_out
+          ? hoursFromTimes(a.time_in, a.time_out, {
+              shiftStart: e.shift_start ?? "08:00",
+              shiftEnd: e.shift_end ?? "17:00",
+              breakMinutes: a.break_minutes ?? e.break_minutes ?? 60,
+            })
+          : null;
+      return {
+        date: a.date,
+        holiday: holidayByDate.get(a.date) ?? "none",
+        isRestDay: weekday(a.date) === e.rest_day,
+        status: a.status,
+        hoursWorked: fromTimes?.hoursWorked ?? Number(a.hours_worked),
+        lateMinutes: fromTimes?.lateMinutes ?? a.late_minutes,
+        undertimeMinutes: fromTimes?.undertimeMinutes ?? a.undertime_minutes,
+        overtimeHours: fromTimes?.overtimeHours ?? Number(a.overtime_hours),
+        nightDiffHours: fromTimes?.nightDiffHours ?? Number(a.night_diff_hours),
+      };
+    });
+
+  // Regular holidays with nothing recorded count as not worked (hourly-paid staff are still paid for them).
+  const recorded = new Set(attendance.map((a) => a.date));
+  for (const h of args.holidays) {
+    if (h.date < run.period_start || h.date > run.period_end || recorded.has(h.date)) continue;
+    if (h.type === "special") continue;
+    attendance.push({ date: h.date, holiday: h.type, isRestDay: weekday(h.date) === e.rest_day, status: "off" });
+  }
 
   // Working days in the period when the person was not yet hired or already separated.
   const notEmployedDays = datesBetween(run.period_start, run.period_end).filter(
@@ -91,6 +112,8 @@ export function buildPayslip(args: {
 
   const result = computePayslip({
     employee: {
+      payBasis: e.pay_basis ?? "monthly",
+      hourlyRate: Number(e.hourly_rate ?? 0),
       monthlyRate: Number(e.monthly_rate),
       daysPerYear: e.days_per_year,
       taxExempt: e.tax_exempt,

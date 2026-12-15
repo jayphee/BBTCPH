@@ -132,3 +132,51 @@ describe("13th month pay", () => {
     expect(big.netPay).toBe(99_500);
   });
 });
+
+import { hoursFromTimes } from "./time";
+describe("time in / time out", () => {
+  const day = { shiftStart: "08:00", shiftEnd: "17:00", breakMinutes: 60 };
+  it("a normal day is 8 hours", () => {
+    expect(hoursFromTimes("07:45", "17:00", day)).toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 0 });
+  });
+  it("late and undertime reduce hours", () => {
+    expect(hoursFromTimes("08:30", "16:00", day)).toEqual({ hoursWorked: 6.5, overtimeHours: 0, lateMinutes: 30, undertimeMinutes: 60, nightDiffHours: 0 });
+  });
+  it("overtime counts in 15-minute blocks, with night hours after 10 PM", () => {
+    expect(hoursFromTimes("08:00", "19:40", day)).toMatchObject({ hoursWorked: 8, overtimeHours: 2.5 });
+    expect(hoursFromTimes("08:00", "23:00", day)).toMatchObject({ overtimeHours: 6, nightDiffHours: 1 });
+  });
+  it("handles a night shift", () => {
+    expect(hoursFromTimes("22:00", "07:00", { shiftStart: "22:00", shiftEnd: "07:00", breakMinutes: 60 }))
+      .toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 8 });
+    expect(hoursFromTimes("00:30", "07:00", { shiftStart: "22:00", shiftEnd: "07:00", breakMinutes: 60 }))
+      .toMatchObject({ lateMinutes: 150 });
+  });
+});
+
+describe("hourly pay", () => {
+  const employee = { payBasis: "hourly" as const, hourlyRate: 100, monthlyRate: 0, daysPerYear: 313 };
+  it("pays hours worked, premiums, and unworked regular holidays", () => {
+    const r = computePayslip({
+      employee, cutoff: 1,
+      attendance: [
+        { date: "2027-01-04", holiday: "none", isRestDay: false, status: "present", hoursWorked: 8, overtimeHours: 2 },
+        { date: "2027-01-05", holiday: "none", isRestDay: false, status: "present", hoursWorked: 6.5, lateMinutes: 30 },
+        { date: "2027-01-01", holiday: "regular", isRestDay: false, status: "off" },
+        { date: "2027-01-06", holiday: "special", isRestDay: false, status: "present", hoursWorked: 8 },
+        { date: "2027-01-07", holiday: "none", isRestDay: false, status: "absent" },
+      ],
+    });
+    expect(r.regularHours).toBe(22.5);
+    expect(r.paidNotWorked).toBe(800);
+    expect(r.basicPay).toBe(2_250 + 800); // hours worked + unworked regular holiday
+    expect(r.holidayRestDayPremium).toBe(240); // 30% of 8 hours on special day
+    expect(r.overtimePay).toBe(250);
+    expect(r.absenceDeduction).toBe(0);
+    expect(r.lateUndertimeDeduction).toBe(0);
+    expect(r.grossPay).toBe(3_540);
+    // monthly basis 6,100 -> SSS MSC 6,000 -> 300 / 2
+    expect(r.sss.employee).toBe(150);
+    expect(r.basicEarned).toBe(3_050);
+  });
+});

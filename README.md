@@ -9,7 +9,12 @@ Built with Next.js (App Router) and Supabase (Postgres + login). Runs free on Ve
 
 All rules live in `src/lib/payroll/` and are covered by tests (`npm test`).
 
-- **Monthly-rated, paid semi-monthly.** Each payday gets half the monthly rate. Daily rate = monthly × 12 ÷ work
+- **Hourly-paid (default).** Pay = regular hours × hourly rate, from each day's time in and time out. Counting starts
+  at the scheduled shift start (arriving early is not paid), the unpaid break is deducted on shifts over 5 hours,
+  regular hours are capped at 8 and the rest is overtime in 15-minute blocks. Night differential covers 10 PM to 6 AM.
+  Unworked regular holidays (on working days) and paid leave are paid 8 hours. Contributions use this payday's basic
+  pay × 2 as the monthly basis, deducted half per payday.
+- **Monthly-rated, paid semi-monthly** (optional per employee). Each payday gets half the monthly rate. Daily rate = monthly × 12 ÷ work
   days per year (313 for a 6-day week, 261 for a 5-day week, 365 if paid every day). Hourly = daily ÷ 8.
 - **Absences** on ordinary working days deduct one daily rate. Holidays and rest days are never deducted.
 - **Late and undertime** deduct per minute.
@@ -37,7 +42,8 @@ Rates are in `src/lib/payroll/rates.ts`. When an agency changes its rates, updat
 ## Setup
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the Supabase SQL editor, run each file in `supabase/migrations/` in order (0001 to 0004).
+2. In the Supabase SQL editor, paste and run `supabase/setup.sql` (all migrations combined). If you set the database
+   up before, run only the `supabase/update-*.sql` files you haven't run yet.
    **Demo mode:** 0004 lets anyone sign up on the site and become an admin. Before entering real payroll data, run
    `update app_settings set open_signup = false;` and delete demo accounts under Authentication > Users.
 3. In Supabase > Authentication > Users, add a user (email + password) for each admin. Then, in the SQL editor:
@@ -56,10 +62,12 @@ Import the GitHub repo at [vercel.com/new](https://vercel.com/new), add the same
 ## Using it
 
 1. **Employees**: add each employee with monthly rate, rest day and government numbers.
-2. **Attendance**: open a day and record only what is different (absent, late, overtime, worked on a holiday or rest day).
+2. **Attendance**: open a day, click "Fill scheduled times", adjust anyone who came late, left early or stayed for
+   overtime, and save. Hours, late, OT and night hours appear after saving.
 3. **Loans & deductions**: add cash advances or SSS/Pag-IBIG loans; they are deducted each payday until paid.
 4. **Payroll**: pick the month and payday and click Generate. Add one-time allowances or deductions, check the totals,
-   then **Print all payslips** (two per A4 page) or **Print** a single employee. Click **Finalize and lock** when done;
+   then **Print all payslips** or **Print** a single employee. Each payslip prints on one A4 page as an employee's copy
+   and a company's copy, each with "Released by" and "Received by" signature lines. Click **Finalize and lock** when done;
    this freezes the payslips and reduces loan balances.
 5. **13th month pay**: on the Payroll page, pick the year and click Generate 13th month pay (pay by December 24).
 6. **Leave**: set each employee's leave credits for the year; mark leave days in Attendance.

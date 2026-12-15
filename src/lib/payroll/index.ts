@@ -5,3 +5,4 @@ export * from "./compute";
 export * from "./period";
 export * from "./build";
 export * from "./thirteenth";
+export * from "./time";

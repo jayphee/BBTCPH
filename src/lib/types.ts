@@ -15,8 +15,13 @@ export interface Employee {
   hire_date: string | null;
   separation_date: string | null;
   status: "active" | "inactive";
+  pay_basis: "hourly" | "monthly";
+  hourly_rate: number;
   monthly_rate: number;
   days_per_year: number;
+  shift_start: string;
+  shift_end: string;
+  break_minutes: number;
   rest_day: number;
   tax_exempt: boolean;
   no_sss: boolean;
@@ -50,6 +55,9 @@ export interface AttendanceRow {
   night_diff_hours: number;
   remarks: string | null;
   leave_type: string | null;
+  time_in: string | null;
+  time_out: string | null;
+  break_minutes: number | null;
 }
 
 export interface Deduction {
@@ -106,6 +114,8 @@ export interface EmployeeSnapshot {
   pagibig_no: string | null;
   tin: string | null;
   monthly_rate: number;
+  pay_basis?: "hourly" | "monthly";
+  hourly_rate?: number;
 }
 
 import type { PayItem, PayslipResult } from "./payroll";

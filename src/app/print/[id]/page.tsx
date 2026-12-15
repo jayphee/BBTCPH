@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, money } from "@/lib/format";
 import type { PayrollRun, Payslip } from "@/lib/types";
+import { round2 } from "@/lib/payroll";
 import PrintButton from "./PrintButton";
 
 const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "BTTC";
@@ -22,12 +23,18 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
       <style>{`@page { size: A4; margin: 10mm; } @media print { body { background: white; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">
-          {slips.length} payslip{slips.length === 1 ? "" : "s"}, two per A4 page.
+          {slips.length} payslip{slips.length === 1 ? "" : "s"}. Each prints on one A4 page: employee&apos;s copy on top,
+          company&apos;s copy below. Cut along the dashed line.
           {(run as PayrollRun).status === "draft" && <b className="ml-1 text-amber-700">Draft: numbers may still change.</b>}
         </p>
         <PrintButton />
       </div>
-      {slips.map((s) => <PayslipCard key={s.id} slip={s} run={run as PayrollRun} />)}
+      {slips.map((s) => (
+        <div key={s.id} className="break-after-page">
+          <PayslipCard slip={s} run={run as PayrollRun} copy="EMPLOYEE'S COPY" />
+          <PayslipCard slip={s} run={run as PayrollRun} copy="COMPANY'S COPY" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -40,14 +47,17 @@ function Row({ label, value, bold }: { label: string; value: number; bold?: bool
   );
 }
 
-function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
+function PayslipCard({ slip, run, copy }: { slip: Payslip; run: PayrollRun; copy: string }) {
   const d = slip.details;
   const e = slip.employee_snapshot;
   const t = d.thirteenth;
   const earnings: [string, number][] = t ? [
     [`13th month pay (₱${money(t.basicTotal)} basic ÷ 12)`, t.amount],
   ] : [
-    ["Basic pay (semi-monthly)", d.basicPay],
+    d.payBasis === "hourly"
+      ? [`Regular pay (${d.regularHours} hrs × ${money(d.rates.hourly)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))]
+      : ["Basic pay (semi-monthly)", d.basicPay],
+    ["Holiday / paid leave (not worked)", d.paidNotWorked ?? 0],
     [`Not yet employed / separated (${d.notEmployedDays ?? 0} day${d.notEmployedDays === 1 ? "" : "s"})`, -(d.notEmployedDeduction ?? 0)],
     [`Absences (${d.absenceDays} day${d.absenceDays === 1 ? "" : "s"})`, -d.absenceDeduction],
     [`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction],
@@ -67,11 +77,11 @@ function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
   const keep = ([, v]: [string, number], i: number) => v !== 0 || (i === 0 && !t);
 
   return (
-    <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black [&:nth-of-type(2n)]:break-after-page print:h-[138mm]">
+    <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black print:h-[138mm]">
       <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
         <div>
           <div className="text-base font-bold">{COMPANY}</div>
-          <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"}</div>
+          <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>
         <div className="text-right">
           <div>{t ? `Year ${run.period_start.slice(0, 4)}` : `Period: ${formatDate(run.period_start)} to ${formatDate(run.period_end)}`}</div>
@@ -81,7 +91,11 @@ function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
       <div className="mb-2 grid grid-cols-2 gap-x-4">
         <div><b>{e.name}</b> ({e.employee_no})</div>
         <div>Position: {e.position ?? ""}{e.department ? `, ${e.department}` : ""}</div>
-        <div>Monthly rate: {money(e.monthly_rate)}{t ? "" : ` · Daily: ${money(d.rates.daily)}`}</div>
+        <div>
+          {e.pay_basis === "hourly" || d.payBasis === "hourly"
+            ? `Hourly rate: ${money(e.hourly_rate ?? d.rates.hourly)}`
+            : `Monthly rate: ${money(e.monthly_rate)}${t ? "" : ` · Daily: ${money(d.rates.daily)}`}`}
+        </div>
         <div>SSS {e.sss_no ?? "-"} · PhilHealth {e.philhealth_no ?? "-"}<br />Pag-IBIG {e.pagibig_no ?? "-"} · TIN {e.tin ?? "-"}</div>
       </div>
       <div className="grid grid-cols-2 gap-6">
@@ -96,9 +110,15 @@ function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
           <Row label="Total deductions" value={d.totalDeductions} bold />
         </div>
       </div>
-      <div className="mt-3 flex items-end justify-between">
-        <div className="text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
-        <div className="w-56 border-t border-black pt-0.5 text-center">Received by / Date</div>
+      <div className="mt-2 text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+      <div className="mt-8 grid grid-cols-2 gap-10">
+        <div className="border-t border-black pt-0.5 text-center">
+          Released / authorized by (signature over printed name, date)
+        </div>
+        <div className="border-t border-black pt-0.5 text-center">
+          Received by: {e.name} (signature, date)
+          <div className="text-[9px] italic">I acknowledge receipt of the net pay stated above.</div>
+        </div>
       </div>
     </section>
   );

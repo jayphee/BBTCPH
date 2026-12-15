@@ -3,24 +3,29 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/server";
 
-const num = (v: FormDataEntryValue | null) => Math.max(0, Number(v ?? 0) || 0);
+const time = (v: FormDataEntryValue | null) => {
+  const s = String(v ?? "").trim();
+  return /^\d{1,2}:\d{2}$/.test(s) ? s : null;
+};
 
 export async function saveAttendance(date: string, formData: FormData) {
   const supabase = await requireAdmin();
   const ids = formData.getAll("employee_id").map(String);
   const rows = ids.map((id) => {
     const [status, leaveType] = String(formData.get(`${id}.status`)).split(":");
+    const timeIn = time(formData.get(`${id}.time_in`));
+    const timeOut = time(formData.get(`${id}.time_out`));
+    const brk = String(formData.get(`${id}.break_minutes`) ?? "").trim();
     return {
-    employee_id: id,
-    date,
-    status,
-    leave_type: status === "paid_leave" ? (leaveType ?? "Other") : null,
-    hours_worked: Math.min(8, num(formData.get(`${id}.hours_worked`))),
-    late_minutes: Math.round(num(formData.get(`${id}.late_minutes`))),
-    undertime_minutes: Math.round(num(formData.get(`${id}.undertime_minutes`))),
-    overtime_hours: num(formData.get(`${id}.overtime_hours`)),
-    night_diff_hours: num(formData.get(`${id}.night_diff_hours`)),
-    remarks: String(formData.get(`${id}.remarks`) ?? "").trim() || null,
+      employee_id: id,
+      date,
+      // Entering both times marks the person present.
+      status: timeIn && timeOut && (status === "absent" || status === "off") ? "present" : status,
+      leave_type: status === "paid_leave" ? (leaveType ?? "Other") : null,
+      time_in: timeIn,
+      time_out: timeOut,
+      break_minutes: brk === "" ? null : Math.max(0, Math.min(240, Number(brk) || 0)),
+      remarks: String(formData.get(`${id}.remarks`) ?? "").trim() || null,
     };
   });
   const { error } = await supabase.from("attendance").upsert(rows);

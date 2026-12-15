@@ -37,9 +37,9 @@ describe("buildPayslip", () => {
       holidays: [{ date: "2027-01-01", name: "New Year", type: "regular" }],
       attendance: [
         // Jan 1 2027 is a Friday (regular holiday), Jan 3 is a Sunday (rest day)
-        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
-        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
-        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
+        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
+        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
+        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
       ],
       deductions: [ded({}), ded({ id: "d2", start_date: "2027-02-01" })],
       adjustments: [],
@@ -63,5 +63,26 @@ describe("proration", () => {
     expect(details.basicEarned).toBe(3_450);
     // base = 26,100 x 3,450/13,050 = 6,900 -> MSC 7,000 -> 350 / 2
     expect(details.sss.employee).toBe(175);
+  });
+});
+
+describe("hourly employee with time in / time out", () => {
+  it("computes hours from the times and pays unrecorded regular holidays", () => {
+    const hourlyEmp = { ...emp, pay_basis: "hourly", hourly_rate: 100, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
+    const row = (date: string, time_in: string, time_out: string) => ({
+      employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+    });
+    const { details } = buildPayslip({
+      employee: hourlyEmp,
+      run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      holidays: [{ date: "2027-01-01", name: "New Year", type: "regular" }],
+      attendance: [row("2027-01-04", "08:10:00", "19:00:00"), row("2027-01-05", "07:55:00", "17:00:00")],
+      deductions: [], adjustments: [],
+    });
+    expect(details.regularHours).toBe(16);
+    expect(details.overtimeHours).toBe(1.75); // 08:10-19:00 less 1h break = 9h50m -> 1h50m OT -> 1.75 in 15-min blocks
+    expect(details.basicPay).toBe(1_600 + 800); // 16 hrs + New Year's Day
+    expect(details.lateUndertimeMinutes).toBe(10);
   });
 });

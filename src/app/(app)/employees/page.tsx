@@ -31,14 +31,14 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
       </form>
       <div className="card overflow-x-auto p-0">
         <table className="table">
-          <thead><tr><th>No.</th><th>Name</th><th>Position</th><th className="num">Monthly rate</th><th>SSS</th><th>PhilHealth</th><th>Pag-IBIG</th><th>TIN</th></tr></thead>
+          <thead><tr><th>No.</th><th>Name</th><th>Position</th><th className="num">Rate</th><th>SSS</th><th>PhilHealth</th><th>Pag-IBIG</th><th>TIN</th></tr></thead>
           <tbody>
             {employees.map((e) => (
               <tr key={e.id}>
                 <td>{e.employee_no}</td>
                 <td><Link href={`/employees/${e.id}`} className="text-emerald-700 hover:underline">{employeeName(e)}</Link></td>
                 <td>{e.position}</td>
-                <td className="num">{money(e.monthly_rate)}</td>
+                <td className="num">{e.pay_basis === "hourly" ? `${money(e.hourly_rate)}/hr` : `${money(e.monthly_rate)}/mo`}</td>
                 <td>{e.sss_no}</td><td>{e.philhealth_no}</td><td>{e.pagibig_no}</td><td>{e.tin}</td>
               </tr>
             ))}
