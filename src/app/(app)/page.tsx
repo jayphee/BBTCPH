@@ -6,7 +6,7 @@ import type { AttendanceRow, Deduction, Employee, EmployeeLog, Holiday, PayrollR
 import StatusBadge from "@/components/StatusBadge";
 
 export default async function Dashboard() {
-  const { supabase, isSuper, email } = await currentAdmin();
+  const { supabase, isSuper, email, branch } = await currentAdmin();
   const today = todayPH();
   const [y, m, d] = today.split("-").map(Number);
   const current = payPeriod(y, m, d <= 15 ? 1 : 2);
@@ -32,6 +32,21 @@ export default async function Dashboard() {
   const working = employees.filter((e) => weekday(today) !== e.rest_day);
   const byStatus = (s: string) => attendance.filter((a) => a.status === s).length;
   const notLogged = working.filter((e) => !attendance.some((a) => a.employee_id === e.id)).length;
+  const attOf = new Map(attendance.map((a) => [a.employee_id, a]));
+  const byName = (a: Employee, b: Employee) => employeeName(a).localeCompare(employeeName(b));
+  const sorted = [...employees].sort(byName);
+  const who = {
+    present: sorted.filter((e) => attOf.get(e.id)?.status === "present"),
+    leave: sorted.filter((e) => ["paid_leave", "unpaid_leave"].includes(attOf.get(e.id)?.status ?? "")),
+    absent: sorted.filter((e) => attOf.get(e.id)?.status === "absent"),
+    notLogged: sorted.filter((e) => !attOf.has(e.id) && weekday(today) !== e.rest_day),
+    off: sorted.filter((e) => attOf.get(e.id)?.status === "off" || (!attOf.has(e.id) && weekday(today) === e.rest_day)),
+  };
+  const hhmm = (t: string | null | undefined) => {
+    if (!t) return "";
+    const [h, m] = t.split(":").map(Number);
+    return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  };
 
   // This month's payroll.
   const monthRuns = allRuns.filter((r) => r.period_start.startsWith(monthStart.slice(0, 7)) && r.kind !== "thirteenth_month");
@@ -74,6 +89,49 @@ export default async function Dashboard() {
           sub={`Gross ₱ ${money(total((x) => x.grossPay))} · ${monthRuns.length} payday${monthRuns.length === 1 ? "" : "s"}`} href="/payroll" />
         <Stat label="Employer contributions this month" value={`₱ ${money(employerShare)}`} sub="SSS (incl. EC), PhilHealth, Pag-IBIG" href="/payroll" />
       </div>
+
+
+      <section className="card">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="h2">Who&apos;s in today{branch ? ` · ${branch.name}` : ""}</h2>
+          <Link className="link text-sm" href={`/attendance?date=${today}`}>Update attendance</Link>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {([
+            ["Present", who.present, "bg-green-500", (e: Employee) => {
+              const a = attOf.get(e.id);
+              return a?.time_in ? `in ${hhmm(a.time_in)}${a.time_out ? ` · out ${hhmm(a.time_out)}` : ""}` : "";
+            }],
+            ["On leave", who.leave, "bg-sky-500", (e: Employee) => {
+              const a = attOf.get(e.id);
+              return [a?.status === "unpaid_leave" ? "unpaid" : "paid", a?.leave_type].filter(Boolean).join(" · ");
+            }],
+            ["Absent", who.absent, "bg-red-600", () => ""],
+            ["Not logged yet", who.notLogged, "bg-amber-400", () => ""],
+          ] as [string, Employee[], string, (e: Employee) => string][]).map(([title, list, dot, note]) => (
+            <div key={title}>
+              <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />{title}
+                <span className="ml-auto rounded-full bg-slate-100 px-2 text-xs font-medium text-slate-600">{list.length}</span>
+              </div>
+              <ul className="space-y-1 text-sm">
+                {list.map((e) => (
+                  <li key={e.id} className="flex items-baseline justify-between gap-2">
+                    <Link className="truncate hover:text-red-700 hover:underline" href={`/employees/${e.id}`}>{employeeName(e)}</Link>
+                    <span className="shrink-0 text-xs text-slate-500">{note(e)}</span>
+                  </li>
+                ))}
+                {!list.length && <li className="text-xs text-slate-400">No one</li>}
+              </ul>
+            </div>
+          ))}
+        </div>
+        {who.off.length > 0 && (
+          <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">
+            Rest day / off: {who.off.map((e) => employeeName(e)).join("; ")}
+          </p>
+        )}
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="card lg:col-span-2">

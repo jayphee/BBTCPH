@@ -1,5 +1,6 @@
 import type { Branch } from "@/lib/supabase/server";
 import { switchBranch } from "@/app/(app)/branch-actions";
+import BranchButton from "./BranchButton";
 
 /** Super admins pick the branch to view; admins see the branch they are assigned to. */
 export default function BranchSwitcher({ branches, current, isSuper }: { branches: Branch[]; current: Branch | null; isSuper: boolean }) {
@@ -17,14 +18,7 @@ export default function BranchSwitcher({ branches, current, isSuper }: { branche
       <div className="flex rounded-lg bg-slate-100 p-1">
         {branches.map((b) => (
           <form key={b.id} action={switchBranch.bind(null, b.id)} className="flex-1">
-            <button
-              className={`w-full rounded-md px-2 py-1.5 text-sm font-medium transition ${
-                b.id === current?.id ? "bg-red-700 text-white shadow-sm" : "text-slate-600 hover:bg-white"
-              }`}
-              aria-pressed={b.id === current?.id}
-            >
-              {b.name}
-            </button>
+            <BranchButton name={b.name} active={b.id === current?.id} />
           </form>
         ))}
       </div>

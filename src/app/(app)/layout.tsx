@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Logo from "@/components/Logo";
 import BranchSwitcher from "@/components/BranchSwitcher";
 import IdleLogout from "@/components/IdleLogout";
+import NavProgress from "@/components/NavProgress";
 import Sounds, { SoundToggle } from "@/components/Sounds";
 import NavLinks, { type NavItem } from "@/components/NavLinks";
 import { signOut } from "../login/actions";
@@ -41,6 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <Suspense><Sounds /></Suspense>
+      <Suspense><NavProgress /></Suspense>
       <IdleLogout minutes={Number(idle?.idle_logout_minutes ?? 5)} />
       <aside className="flex flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r print:hidden">
         <div className="px-5 pb-3 pt-5">
