@@ -228,3 +228,54 @@ export async function deleteDraftRun(runId: string) {
   await supabase.from("payroll_runs").delete().eq("id", runId).eq("status", "draft");
   redirect("/payroll");
 }
+
+/** Gives back loan amounts taken by payslips of an approved payroll that is being deleted. */
+async function restoreLoans(supabase: Supabase, slips: Pick<Payslip, "details">[]) {
+  const taken = new Map<string, number>();
+  for (const s of slips) for (const d of s.details.deductionItems ?? []) {
+    if (d.deductionId) taken.set(d.deductionId, (taken.get(d.deductionId) ?? 0) + d.amount);
+  }
+  if (!taken.size) return;
+  const { data: deds } = await supabase.from("deductions").select("*").in("id", [...taken.keys()]);
+  for (const d of (deds ?? []) as Deduction[]) {
+    if (d.balance === null) continue;
+    await supabase.from("deductions")
+      .update({ balance: round2(Number(d.balance) + (taken.get(d.id) ?? 0)), active: true }).eq("id", d.id);
+  }
+}
+
+/** Super admin: deletes one payslip from a payroll. */
+export async function deletePayslip(runId: string, payslipId: string) {
+  const { supabase } = await requireSuperAdmin();
+  const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", runId).single();
+  const { data: slip } = await supabase.from("payslips").select("*").eq("id", payslipId).single();
+  if (!slip || !run) redirect(`/payroll/${runId}`);
+  const { error } = await supabase.from("payslips").delete().eq("id", payslipId);
+  if (error) redirect(`/payroll/${runId}?error=${encodeURIComponent(error.message)}`);
+  if (run.status === "finalized" || run.status === "paid") await restoreLoans(supabase, [slip]);
+  await supabase.from("deletion_log").insert({
+    what: "payslip",
+    description: `${slip.employee_snapshot.name}, payroll ${run.period_start} to ${run.period_end}, net ${slip.net_pay}`,
+    details: slip,
+  });
+  revalidatePath(`/payroll/${runId}`);
+  redirect(`/payroll/${runId}?notice=${encodeURIComponent(`Payslip of ${slip.employee_snapshot.name} deleted.`)}`);
+}
+
+/** Super admin: deletes a whole payroll (any status) with all its payslips. */
+export async function deleteRun(runId: string) {
+  const { supabase } = await requireSuperAdmin();
+  const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", runId).single();
+  if (!run) redirect("/payroll");
+  const { data: slips } = await supabase.from("payslips").select("details").eq("payroll_run_id", runId);
+  const { error } = await supabase.from("payroll_runs").delete().eq("id", runId);
+  if (error) redirect(`/payroll/${runId}?error=${encodeURIComponent(error.message)}`);
+  if (run.status === "finalized" || run.status === "paid") await restoreLoans(supabase, (slips ?? []) as Pick<Payslip, "details">[]);
+  await supabase.from("deletion_log").insert({
+    what: "payroll",
+    description: `Payroll ${run.period_start} to ${run.period_end} (${run.status}) with ${slips?.length ?? 0} payslip(s)`,
+    details: run,
+  });
+  revalidatePath("/payroll");
+  redirect(`/payroll?notice=${encodeURIComponent("Payroll deleted.")}`);
+}

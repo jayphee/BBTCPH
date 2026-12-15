@@ -5,7 +5,8 @@ import { formatDate, money, runTitle, todayPH } from "@/lib/format";
 import StatusBadge from "@/components/StatusBadge";
 import { employeeName, isEmployedDuring, round2 } from "@/lib/payroll";
 import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
-import { addAdjustment, approveRun, deleteDraftRun, markPaid, recompute, removeAdjustment, returnRun, submitRun } from "../actions";
+import { addAdjustment, approveRun, deleteDraftRun, deletePayslip, deleteRun, markPaid, recompute, removeAdjustment, returnRun, submitRun } from "../actions";
+import ConfirmDelete from "@/components/ConfirmDelete";
 
 const KIND_LABEL = {
   taxable_allowance: "Taxable earning",
@@ -16,7 +17,7 @@ const KIND_LABEL = {
 
 export default async function RunPage({ params, searchParams }: PageProps<"/payroll/[id]">) {
   const { id } = await params;
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const { supabase, isSuper } = await currentAdmin();
   const { data: runData } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
   if (!runData) notFound();
@@ -75,10 +76,25 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
               <button className="btn-secondary">Mark as released (cash)</button>
             </form>
           )}
-          {draft && <form action={deleteDraftRun.bind(null, id)}><button className="btn-danger">Delete draft</button></form>}
+          {isSuper ? (
+            <ConfirmDelete
+              action={deleteRun.bind(null, id)}
+              label="Delete payroll"
+              title="Delete this whole payroll?"
+              warning={<>All {slips.length} payslip(s) in {runTitle(run)} will be deleted.{!draft && " Loan amounts deducted in it will be added back to the loan balances."}</>}
+            />
+          ) : draft && (
+            <ConfirmDelete
+              action={deleteDraftRun.bind(null, id)}
+              label="Delete draft"
+              title="Delete this draft payroll?"
+              warning={<>The draft for {runTitle(run)} and its {slips.length} payslip(s) will be deleted. You can generate it again later.</>}
+            />
+          )}
         </div>
       </div>
-      {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{String(error)}</p>}
+      {error && <p className="error">{String(error)}</p>}
+      {notice && <p className="notice">{String(notice)}</p>}
       {draft && (
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-800">
           Draft. Click Recompute after changing attendance, employees or loans.{" "}
@@ -114,7 +130,16 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                     <td className="num">{money(t.taxableExcess)}</td>
                     <td className="num">{money(s.details.otherDeductions)}</td>
                     <td className="num font-semibold">{money(s.details.netPay)}</td>
-                    <td>{printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}</td>
+                    <td>
+                    <div className="flex items-center gap-3">
+                      {printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}
+                      {isSuper && (
+                        <ConfirmDelete small action={deletePayslip.bind(null, id, s.id)} label="Delete"
+                          title={`Delete ${s.employee_snapshot.name}'s payslip?`}
+                          warning={<>Net pay {money(s.net_pay)} for {runTitle(run)}.{draft ? " Recompute will create it again." : " Loan amounts deducted in it will be added back."}</>} />
+                      )}
+                    </div>
+                  </td>
                   </tr>
                 );
               })}
@@ -158,7 +183,16 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                   <td className="num">{money(d.withholdingTax)}</td>
                   <td className="num">{money(d.otherDeductions)}</td>
                   <td className="num font-semibold">{money(d.netPay)}</td>
-                  <td>{printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}</td>
+                  <td>
+                    <div className="flex items-center gap-3">
+                      {printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}
+                      {isSuper && (
+                        <ConfirmDelete small action={deletePayslip.bind(null, id, s.id)} label="Delete"
+                          title={`Delete ${s.employee_snapshot.name}'s payslip?`}
+                          warning={<>Net pay {money(s.net_pay)} for {runTitle(run)}.{draft ? " Recompute will create it again." : " Loan amounts deducted in it will be added back."}</>} />
+                      )}
+                    </div>
+                  </td>
                 </tr>
               );
             })}

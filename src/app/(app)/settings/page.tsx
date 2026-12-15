@@ -28,6 +28,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
     supabase.from("app_settings").select("*").maybeSingle(),
     supabase.from("admins").select("user_id, email, role, created_at").order("created_at"),
   ]);
+  const { data: deletions } = await supabase.from("deletion_log").select("*").order("deleted_at", { ascending: false }).limit(20);
   const r = ratesFromSettings(settings);
   const d = DEFAULT_RATES;
   const ro = !isSuper;
@@ -113,6 +114,22 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 </td>
               </tr>
             ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="card space-y-2">
+        <h2 className="h2">Deleted records</h2>
+        <table className="table">
+          <thead><tr><th>When</th><th>What</th><th>Details</th><th>By</th></tr></thead>
+          <tbody>
+            {(deletions ?? []).map((d) => (
+              <tr key={d.id}>
+                <td className="whitespace-nowrap">{new Date(d.deleted_at).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</td>
+                <td className="capitalize">{d.what}</td><td>{d.description}</td><td>{d.deleted_by}</td>
+              </tr>
+            ))}
+            {!deletions?.length && <tr><td colSpan={4} className="text-slate-500">Nothing deleted.</td></tr>}
           </tbody>
         </table>
       </section>

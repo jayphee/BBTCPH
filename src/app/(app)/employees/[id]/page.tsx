@@ -8,6 +8,8 @@ import { LEAVE_TYPES, type LeaveType } from "@/lib/leave";
 import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, PayrollRun, Payslip } from "@/lib/types";
 import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { deleteEmployee } from "../actions";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 type SlipWithRun = Payslip & { payroll_runs: Pick<PayrollRun, "period_start" | "period_end" | "kind" | "status" | "pay_date"> };
@@ -84,11 +86,21 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {isSuper && (
+          <ConfirmDelete
+            action={deleteEmployee.bind(null, id)}
+            label="Delete employee"
+            title={`Delete ${employeeName(e)}?`}
+            warning={<>This permanently deletes the employee and <b>all</b> their records: {slips.length} payslip(s), attendance, leave credits, loans and change history. If they just left the company, set their status to Inactive instead.</>}
+          />
+        )}
         <form className="flex items-center gap-2">
           <label className="text-sm text-slate-600" htmlFor="year">Year</label>
           <input className="input w-24" id="year" type="number" name="year" defaultValue={year} />
           <button className="btn-secondary">Show</button>
         </form>
+        </div>
       </div>
       {sp.notice && <p className="notice">{String(sp.notice)}</p>}
       {sp.error && <p className="error">{String(sp.error)}</p>}

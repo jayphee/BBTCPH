@@ -8,7 +8,7 @@ import StatusBadge from "@/components/StatusBadge";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
-  const { error } = await searchParams;
+  const { error, notice } = await searchParams;
   const supabase = await requireAdmin();
   const { data } = await supabase.from("payroll_runs").select("*").order("period_start", { ascending: false });
   const [y, m, d] = todayPH().split("-").map(Number);
@@ -16,7 +16,8 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   return (
     <div className="space-y-4">
       <h1 className="h1">Payroll</h1>
-      {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{String(error)}</p>}
+      {error && <p className="error">{String(error)}</p>}
+      {notice && <p className="notice">{String(notice)}</p>}
       <form action={createRun} className="card flex flex-wrap items-end gap-3">
         <div><label className="label">Month</label>
           <select className="input" name="month" defaultValue={m}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>

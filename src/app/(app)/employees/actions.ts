@@ -67,3 +67,21 @@ export async function reviewRequest(requestId: string, approve: boolean, formDat
   revalidatePath("/employees");
   redirect(`/approvals?${error ? `error=${encodeURIComponent(error.message)}` : `notice=${approve ? "Approved." : "Rejected."}`}`);
 }
+
+/** Super admin: deletes an employee and everything recorded for them. */
+export async function deleteEmployee(id: string) {
+  const { supabase } = await requireSuperAdmin();
+  const { data: e } = await supabase.from("employees").select("*").eq("id", id).single();
+  if (!e) redirect("/employees");
+  const { count } = await supabase.from("payslips").select("id", { count: "exact", head: true }).eq("employee_id", id);
+  const del1 = await supabase.from("payslips").delete().eq("employee_id", id);
+  const del2 = del1.error ? del1 : await supabase.from("employees").delete().eq("id", id);
+  if (del2.error) redirect(`/employees/${id}?error=${encodeURIComponent(del2.error.message)}`);
+  await supabase.from("deletion_log").insert({
+    what: "employee",
+    description: `${e.last_name}, ${e.first_name} (${e.employee_no}) with ${count ?? 0} payslip(s)`,
+    details: e,
+  });
+  revalidatePath("/employees");
+  redirect(`/employees?notice=${encodeURIComponent(`${e.last_name}, ${e.first_name} was deleted.`)}`);
+}
