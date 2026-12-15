@@ -5,9 +5,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const message =
     error === "not-admin"
       ? "This account is not an admin. Ask the owner to add you."
-      : error
+      : error === "Invalid login credentials"
         ? "Wrong email or password."
-        : null;
+        : error
+          ? `Sign-in failed: ${String(error)}`
+          : null;
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <form action={signIn} className="card w-full max-w-sm space-y-4">

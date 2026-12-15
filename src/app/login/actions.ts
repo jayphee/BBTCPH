@@ -8,7 +8,7 @@ export async function signIn(formData: FormData) {
     email: String(formData.get("email")),
     password: String(formData.get("password")),
   });
-  if (error) redirect("/login?error=1");
+  if (error) redirect(`/login?error=${encodeURIComponent(error.message)}`);
   redirect("/");
 }
 
