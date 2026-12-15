@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every page shows live, per-user payroll data, so pages render on each request.
   turbopack: {
     rules: {
       "*.css": {

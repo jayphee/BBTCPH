@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BTTC Payroll
 
-## Getting Started
+Payroll and employee records for a small Philippine business: attendance, loans and deductions,
+semi-monthly payroll (15th and 30th), SSS / PhilHealth / Pag-IBIG / withholding tax, and printable payslips.
 
-First, run the development server:
+Built with Next.js (App Router) and Supabase (Postgres + login). Runs free on Vercel + Supabase.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## How the pay is computed
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+All rules live in `src/lib/payroll/` and are covered by tests (`npm test`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Monthly-rated, paid semi-monthly.** Each payday gets half the monthly rate. Daily rate = monthly × 12 ÷ work
+  days per year (313 for a 6-day week, 261 for a 5-day week, 365 if paid every day). Hourly = daily ÷ 8.
+- **Absences** on ordinary working days deduct one daily rate. Holidays and rest days are never deducted.
+- **Late and undertime** deduct per minute.
+- **Premiums** (DOLE rates): rest day or special day worked 130%, special day on rest day 150%, regular holiday 200%,
+  regular holiday on rest day 260%, double holiday 300%. Overtime adds 25% or 30% on top of the day's rate.
+  Night differential is 10%. Monthly pay already covers holidays at 100%, so only the difference is added.
+- **SSS** (2025 schedule): 15% of the Monthly Salary Credit (₱5,000 to ₱35,000), employee 5%, employer 10%, plus EC
+  (₱10, or ₱30 from MSC ₱15,000).
+- **PhilHealth**: 5% of monthly basic (floor ₱10,000, ceiling ₱100,000), split 50/50.
+- **Pag-IBIG**: 2% each on up to ₱10,000 (employee 1% if earning ₱1,500 or less).
+- Contributions are computed on the monthly rate and split half per payday.
+- **Withholding tax**: BIR semi-monthly table (TRAIN, 2023 onward) on gross minus non-taxable allowances and employee
+  contributions. Tick "tax exempt" for minimum wage earners.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Rates are in `src/lib/payroll/rates.ts`. When an agency changes its rates, update that file and the tests.
 
-## Learn More
+## Setup
 
-To learn more about Next.js, take a look at the following resources:
+1. Create a free project at [supabase.com](https://supabase.com).
+2. In the Supabase SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_holidays.sql`.
+3. In Supabase > Authentication > Users, add a user (email + password) for each admin. Then, in the SQL editor:
+   ```sql
+   insert into admins select id from auth.users where email = 'owner@example.com';
+   ```
+   Also turn off "Allow new users to sign up" under Authentication > Sign In / Providers.
+4. Copy `.env.example` to `.env.local` and fill in the project URL and publishable key
+   (Supabase > Project Settings > API).
+5. `npm install`, then `npm run dev`, and open http://localhost:3000.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deploy to Vercel
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Import the GitHub repo at [vercel.com/new](https://vercel.com/new), add the same three environment variables, and deploy.
 
-## Deploy on Vercel
+## Using it
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Employees**: add each employee with monthly rate, rest day and government numbers.
+2. **Attendance**: open a day and record only what is different (absent, late, overtime, worked on a holiday or rest day).
+3. **Loans & deductions**: add cash advances or SSS/Pag-IBIG loans; they are deducted each payday until paid.
+4. **Payroll**: pick the month and payday and click Generate. Add one-time allowances or deductions, check the totals,
+   then **Print all payslips** (two per A4 page) or **Print** a single employee. Click **Finalize and lock** when done;
+   this freezes the payslips and reduces loan balances.
+5. **Holidays**: add Eid'l Fitr, Eid'l Adha and local holidays when they are proclaimed.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Local development with a local database
+
+`npx supabase start` runs a local Supabase in Docker and applies the migrations.
+
+## Not covered yet
+
+13th month pay, leave balances, prorating pay for mid-period hires (record their earlier days as absent),
+and BIR Form 2316 / annual tax adjustment.

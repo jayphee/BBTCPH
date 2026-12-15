@@ -1,0 +1,105 @@
+import type {
+  Adjustment,
+  AttendanceRow,
+  Deduction,
+  Employee,
+  EmployeeSnapshot,
+  Holiday,
+  PayrollRun,
+  PayslipDetails,
+} from "../types";
+import { computePayslip, type AttendanceDay } from "./compute";
+import { round2 } from "./money";
+import { weekday } from "./period";
+
+export function employeeName(e: Pick<Employee, "last_name" | "first_name" | "middle_name">) {
+  return `${e.last_name}, ${e.first_name}${e.middle_name ? ` ${e.middle_name.charAt(0)}.` : ""}`;
+}
+
+export function snapshot(e: Employee): EmployeeSnapshot {
+  return {
+    employee_no: e.employee_no,
+    name: employeeName(e),
+    position: e.position,
+    department: e.department,
+    sss_no: e.sss_no,
+    philhealth_no: e.philhealth_no,
+    pagibig_no: e.pagibig_no,
+    tin: e.tin,
+    monthly_rate: Number(e.monthly_rate),
+  };
+}
+
+/** Employees who were employed at any point during the period. */
+export function isEmployedDuring(e: Employee, start: string, end: string) {
+  if (e.hire_date && e.hire_date > end) return false;
+  if (e.separation_date && e.separation_date < start) return false;
+  return e.status === "active" || (e.separation_date !== null && e.separation_date >= start);
+}
+
+/** Amount of a recurring deduction to take this payday. */
+export function deductionAmount(d: Deduction): number {
+  const per = Number(d.amount_per_payday);
+  if (d.balance === null) return per;
+  return round2(Math.max(0, Math.min(per, Number(d.balance))));
+}
+
+export function buildPayslip(args: {
+  employee: Employee;
+  run: Pick<PayrollRun, "period_start" | "period_end" | "cutoff">;
+  attendance: AttendanceRow[];
+  holidays: Holiday[];
+  deductions: Deduction[];
+  adjustments: Adjustment[];
+}): { details: PayslipDetails; snapshot: EmployeeSnapshot } {
+  const { employee: e, run } = args;
+  const holidayByDate = new Map(args.holidays.map((h) => [h.date, h.type]));
+
+  const attendance: AttendanceDay[] = args.attendance
+    .filter((a) => a.employee_id === e.id && a.date >= run.period_start && a.date <= run.period_end)
+    .map((a) => ({
+      date: a.date,
+      holiday: holidayByDate.get(a.date) ?? "none",
+      isRestDay: weekday(a.date) === e.rest_day,
+      status: a.status,
+      hoursWorked: Number(a.hours_worked),
+      lateMinutes: a.late_minutes,
+      undertimeMinutes: a.undertime_minutes,
+      overtimeHours: Number(a.overtime_hours),
+      nightDiffHours: Number(a.night_diff_hours),
+    }));
+
+  const adj = args.adjustments.filter((a) => a.employee_id === e.id);
+  const items = (kind: Adjustment["kind"]) =>
+    adj.filter((a) => a.kind === kind).map((a) => ({ label: a.label, amount: Number(a.amount) }));
+
+  const recurring = args.deductions
+    .filter((d) => d.employee_id === e.id && d.active && d.start_date <= run.period_end)
+    .map((d) => ({ label: d.type, amount: deductionAmount(d), deductionId: d.id }))
+    .filter((d) => d.amount > 0);
+
+  const taxableAllowanceItems = items("taxable_allowance");
+  const nonTaxableAllowanceItems = items("nontaxable_allowance");
+  const deductionItems = [...recurring, ...items("deduction")];
+
+  const result = computePayslip({
+    employee: {
+      monthlyRate: Number(e.monthly_rate),
+      daysPerYear: e.days_per_year,
+      taxExempt: e.tax_exempt,
+      noSss: e.no_sss,
+      noPhilhealth: e.no_philhealth,
+      noPagibig: e.no_pagibig,
+    },
+    cutoff: run.cutoff,
+    attendance,
+    taxableAllowances: taxableAllowanceItems,
+    nonTaxableAllowances: nonTaxableAllowanceItems,
+    otherDeductions: deductionItems,
+  });
+
+  return {
+    snapshot: snapshot(e),
+    details: { ...result, taxableAllowanceItems, nonTaxableAllowanceItems, deductionItems },
+  };
+}

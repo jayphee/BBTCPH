@@ -1,0 +1,101 @@
+import { notFound } from "next/navigation";
+import { requireAdmin } from "@/lib/supabase/server";
+import { formatDate, money } from "@/lib/format";
+import type { PayrollRun, Payslip } from "@/lib/types";
+import PrintButton from "./PrintButton";
+
+const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "BTTC";
+
+export default async function PrintPayslips({ params, searchParams }: PageProps<"/print/[id]">) {
+  const { id } = await params;
+  const { employee } = await searchParams;
+  const supabase = await requireAdmin();
+  const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
+  if (!run) notFound();
+  let q = supabase.from("payslips").select("*").eq("payroll_run_id", id);
+  if (employee) q = q.eq("employee_id", String(employee));
+  const { data } = await q;
+  const slips = ((data ?? []) as Payslip[]).sort((a, b) => a.employee_snapshot.name.localeCompare(b.employee_snapshot.name));
+
+  return (
+    <div className="mx-auto max-w-[210mm] bg-white print:max-w-none">
+      <style>{`@page { size: A4; margin: 10mm; } @media print { body { background: white; } }`}</style>
+      <div className="flex items-center justify-between p-4 print:hidden">
+        <p className="text-sm text-slate-600">
+          {slips.length} payslip{slips.length === 1 ? "" : "s"}, two per A4 page.
+          {(run as PayrollRun).status === "draft" && <b className="ml-1 text-amber-700">Draft: numbers may still change.</b>}
+        </p>
+        <PrintButton />
+      </div>
+      {slips.map((s) => <PayslipCard key={s.id} slip={s} run={run as PayrollRun} />)}
+    </div>
+  );
+}
+
+function Row({ label, value, bold }: { label: string; value: number; bold?: boolean }) {
+  return (
+    <div className={`flex justify-between ${bold ? "border-t border-slate-400 pt-0.5 font-semibold" : ""}`}>
+      <span>{label}</span><span className="tabular-nums">{money(value)}</span>
+    </div>
+  );
+}
+
+function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
+  const d = slip.details;
+  const e = slip.employee_snapshot;
+  const earnings: [string, number][] = [
+    ["Basic pay (semi-monthly)", d.basicPay],
+    [`Absences (${d.absenceDays} day${d.absenceDays === 1 ? "" : "s"})`, -d.absenceDeduction],
+    [`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction],
+    ["Holiday/rest day pay", d.holidayRestDayPremium],
+    [`Overtime (${d.overtimeHours} hrs)`, d.overtimePay],
+    [`Night differential (${d.nightDiffHours} hrs)`, d.nightDiffPay],
+    ...d.taxableAllowanceItems.map((i): [string, number] => [i.label, i.amount]),
+    ...d.nonTaxableAllowanceItems.map((i): [string, number] => [i.label, i.amount]),
+  ];
+  const deductions: [string, number][] = [
+    ["SSS", d.sss.employee],
+    ["PhilHealth", d.philhealth.employee],
+    ["Pag-IBIG", d.pagibig.employee],
+    ["Withholding tax", d.withholdingTax],
+    ...d.deductionItems.map((i): [string, number] => [i.label, i.amount]),
+  ];
+  const keep = ([, v]: [string, number], i: number) => v !== 0 || i === 0;
+
+  return (
+    <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black [&:nth-of-type(2n)]:break-after-page print:h-[138mm]">
+      <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
+        <div>
+          <div className="text-base font-bold">{COMPANY}</div>
+          <div className="font-semibold">PAYSLIP</div>
+        </div>
+        <div className="text-right">
+          <div>Period: {formatDate(run.period_start)} to {formatDate(run.period_end)}</div>
+          <div>Pay date: {formatDate(run.pay_date)}</div>
+        </div>
+      </div>
+      <div className="mb-2 grid grid-cols-2 gap-x-4">
+        <div><b>{e.name}</b> ({e.employee_no})</div>
+        <div>Position: {e.position ?? ""}{e.department ? `, ${e.department}` : ""}</div>
+        <div>Monthly rate: {money(e.monthly_rate)} · Daily: {money(d.rates.daily)}</div>
+        <div>SSS {e.sss_no ?? "-"} · PhilHealth {e.philhealth_no ?? "-"}<br />Pag-IBIG {e.pagibig_no ?? "-"} · TIN {e.tin ?? "-"}</div>
+      </div>
+      <div className="grid grid-cols-2 gap-6">
+        <div>
+          <div className="mb-1 font-semibold uppercase">Earnings</div>
+          {earnings.filter(keep).map(([l, v]) => <Row key={l} label={l} value={v} />)}
+          <Row label="Gross pay" value={d.grossPay} bold />
+        </div>
+        <div>
+          <div className="mb-1 font-semibold uppercase">Deductions</div>
+          {deductions.filter(keep).map(([l, v], i) => <Row key={`${l}${i}`} label={l} value={v} />)}
+          <Row label="Total deductions" value={d.totalDeductions} bold />
+        </div>
+      </div>
+      <div className="mt-3 flex items-end justify-between">
+        <div className="text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+        <div className="w-56 border-t border-black pt-0.5 text-center">Received by / Date</div>
+      </div>
+    </section>
+  );
+}

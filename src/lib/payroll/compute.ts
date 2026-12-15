@@ -3,7 +3,8 @@ import { round2 } from "./money";
 import { pagibig, philhealth, sss, withholdingTaxSemiMonthly } from "./contributions";
 
 export type HolidayType = "none" | "special" | "regular" | "double";
-export type AttendanceStatus = "present" | "absent" | "paid_leave" | "unpaid_leave";
+/** "off" = did not work on a rest day or holiday (no deduction, no premium). */
+export type AttendanceStatus = "present" | "absent" | "off" | "paid_leave" | "unpaid_leave";
 
 export interface AttendanceDay {
   date: string; // YYYY-MM-DD
@@ -115,12 +116,12 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     const mult = DAY_MULTIPLIERS[kind];
 
     if (day.status === "absent" || day.status === "unpaid_leave") {
-      // Regular holidays are paid even when not worked; rest days are not working days.
-      const paidAnyway = day.holiday === "regular" || day.holiday === "double";
-      if (!day.isRestDay && !paidAnyway) absenceDays += 1;
+      // Monthly pay already covers holidays (the 261/313 factors count them as paid days),
+      // and rest days are not working days, so only ordinary working days are deducted.
+      if (!day.isRestDay && day.holiday === "none") absenceDays += 1;
       continue;
     }
-    if (day.status === "paid_leave") continue;
+    if (day.status === "paid_leave" || day.status === "off") continue;
 
     const hours = Math.min(8, day.hoursWorked ?? 8);
     // Monthly pay already covers ordinary working days and holidays at 100%,

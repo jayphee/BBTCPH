@@ -60,7 +60,7 @@ create table public.attendance (
   employee_id uuid not null references public.employees (id) on delete cascade,
   date date not null,
   status text not null default 'present'
-    check (status in ('present', 'absent', 'paid_leave', 'unpaid_leave')),
+    check (status in ('present', 'absent', 'off', 'paid_leave', 'unpaid_leave')),
   hours_worked numeric(4, 2) not null default 8 check (hours_worked between 0 and 8),
   late_minutes int not null default 0 check (late_minutes >= 0),
   undertime_minutes int not null default 0 check (undertime_minutes >= 0),
