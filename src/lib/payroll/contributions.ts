@@ -1,4 +1,4 @@
-import { RATES } from "./rates";
+import { RATES, DEFAULT_RATES, type StatutoryRates } from "./rates";
 import { round2 } from "./money";
 
 export interface Contribution {
@@ -15,42 +15,43 @@ export interface SssContribution extends Contribution {
 }
 
 /** Monthly Salary Credit for a given monthly compensation. */
-export function sssMsc(monthlyCompensation: number): number {
-  const { minMsc, maxMsc, mscStep } = RATES.sss;
+export function sssMsc(monthlyCompensation: number, rates: StatutoryRates = DEFAULT_RATES): number {
+  const { mscStep } = RATES.sss;
+  const minMsc = rates.sssMinMsc;
+  const maxMsc = rates.sssMaxMsc;
   const bracket = Math.floor((monthlyCompensation + mscStep / 2) / mscStep) * mscStep;
   return Math.min(maxMsc, Math.max(minMsc, bracket));
 }
 
 /** Monthly SSS contribution. */
-export function sss(monthlyCompensation: number): SssContribution {
+export function sss(monthlyCompensation: number, rates: StatutoryRates = DEFAULT_RATES): SssContribution {
   const s = RATES.sss;
-  const msc = sssMsc(monthlyCompensation);
+  const msc = sssMsc(monthlyCompensation, rates);
   return {
     msc,
     mpfMsc: Math.max(0, msc - s.regularSsMaxMsc),
-    employee: round2(msc * s.employeeRate),
-    employer: round2(msc * s.employerRate),
+    employee: round2(msc * rates.sssEmployeeRate),
+    employer: round2(msc * rates.sssEmployerRate),
     ec: msc >= s.ecThresholdMsc ? s.ecHigh : s.ecLow,
   };
 }
 
 /** Monthly PhilHealth premium, split equally. */
-export function philhealth(monthlyBasicSalary: number): Contribution {
-  const p = RATES.philhealth;
-  const base = Math.min(p.ceiling, Math.max(p.floor, monthlyBasicSalary));
-  const total = round2(base * p.rate);
+export function philhealth(monthlyBasicSalary: number, rates: StatutoryRates = DEFAULT_RATES): Contribution {
+  const base = Math.min(rates.philhealthCeiling, Math.max(rates.philhealthFloor, monthlyBasicSalary));
+  const total = round2(base * rates.philhealthRate);
   const employee = round2(total / 2);
   return { employee, employer: round2(total - employee) };
 }
 
 /** Monthly Pag-IBIG contribution. */
-export function pagibig(monthlyCompensation: number): Contribution {
+export function pagibig(monthlyCompensation: number, rates: StatutoryRates = DEFAULT_RATES): Contribution {
   const p = RATES.pagibig;
-  const base = Math.min(p.maxFundSalary, Math.max(0, monthlyCompensation));
-  const eeRate = monthlyCompensation <= p.lowIncomeThreshold ? p.employeeRateLow : p.employeeRate;
+  const base = Math.min(rates.pagibigMaxSalary, Math.max(0, monthlyCompensation));
+  const eeRate = monthlyCompensation <= p.lowIncomeThreshold ? p.employeeRateLow : rates.pagibigEmployeeRate;
   return {
     employee: round2(base * eeRate),
-    employer: round2(base * p.employerRate),
+    employer: round2(base * rates.pagibigEmployerRate),
   };
 }
 

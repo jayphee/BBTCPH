@@ -79,9 +79,12 @@ export interface PayrollRun {
   pay_date: string;
   cutoff: 1 | 2;
   kind: "regular" | "thirteenth_month";
-  status: "draft" | "finalized" | "paid";
+  status: "draft" | "submitted" | "finalized" | "paid";
   created_at: string;
   finalized_at: string | null;
+  submitted_by: string | null;
+  approved_by: string | null;
+  released_at: string | null;
 }
 
 export interface Adjustment {
@@ -135,4 +138,27 @@ export interface LeaveCredit {
   leave_type: string;
   days: number;
   note: string | null;
+}
+
+export interface EmployeeRequest {
+  id: string;
+  employee_id: string | null;
+  kind: "create" | "update";
+  data: Partial<Employee>;
+  status: "pending" | "approved" | "rejected";
+  requested_by: string;
+  requested_at: string;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+}
+
+export interface EmployeeLog {
+  id: number;
+  employee_id: string;
+  action: "created" | "updated";
+  changes: Record<string, [unknown, unknown]>;
+  changed_by: string | null;
+  approved_by: string | null;
+  changed_at: string;
 }

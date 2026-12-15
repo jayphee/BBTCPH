@@ -3,9 +3,9 @@ import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, runTitle, todayPH } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
 import { createRun, createThirteenthRun } from "./actions";
+import StatusBadge from "@/components/StatusBadge";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const STATUS_CLASS = { draft: "bg-amber-100 text-amber-800", finalized: "bg-sky-100 text-sky-800", paid: "bg-emerald-100 text-emerald-800" };
 
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
   const { error } = await searchParams;
@@ -45,9 +45,9 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
           <tbody>
             {((data ?? []) as PayrollRun[]).map((r) => (
               <tr key={r.id}>
-                <td><Link className="text-emerald-700 hover:underline" href={`/payroll/${r.id}`}>{runTitle(r)}</Link></td>
+                <td><Link className="link" href={`/payroll/${r.id}`}>{runTitle(r)}</Link></td>
                 <td>{formatDate(r.pay_date)}</td>
-                <td><span className={`badge capitalize ${STATUS_CLASS[r.status]}`}>{r.status}</span></td>
+                <td><StatusBadge status={r.status} /></td>
               </tr>
             ))}
             {!data?.length && <tr><td colSpan={3} className="text-slate-500">No payroll runs yet.</td></tr>}

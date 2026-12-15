@@ -2,10 +2,10 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
-import type { Employee } from "@/lib/types";
+import type { Employee, EmployeeRequest } from "@/lib/types";
 
 export default async function EmployeesPage({ searchParams }: PageProps<"/employees">) {
-  const { q, status = "active" } = await searchParams;
+  const { q, status = "active", notice } = await searchParams;
   const supabase = await requireAdmin();
   let query = supabase.from("employees").select("*").order("last_name");
   if (status !== "all") query = query.eq("status", String(status));
@@ -15,6 +15,8 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
   }
   const { data } = await query;
   const employees = (data ?? []) as Employee[];
+  const { data: reqs } = await supabase.from("employee_requests").select("*").eq("status", "pending").eq("kind", "create");
+  const pendingNew = (reqs ?? []) as EmployeeRequest[];
 
   return (
     <div className="space-y-4">
@@ -22,6 +24,13 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
         <h1 className="h1">Employees</h1>
         <Link href="/employees/new" className="btn">Add employee</Link>
       </div>
+      {notice && <p className="notice">{String(notice)}</p>}
+      {pendingNew.length > 0 && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
+          Waiting for approval: {pendingNew.map((r) => `${r.data.last_name}, ${r.data.first_name}`).join("; ")}.{" "}
+          <Link className="link" href="/approvals">View approvals</Link>
+        </p>
+      )}
       <form className="flex gap-2">
         <input className="input max-w-xs" name="q" placeholder="Search name or number" defaultValue={q as string} />
         <select className="input max-w-[10rem]" name="status" defaultValue={status as string}>
@@ -36,7 +45,7 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
             {employees.map((e) => (
               <tr key={e.id}>
                 <td>{e.employee_no}</td>
-                <td><Link href={`/employees/${e.id}`} className="text-emerald-700 hover:underline">{employeeName(e)}</Link></td>
+                <td><Link href={`/employees/${e.id}`} className="link">{employeeName(e)}</Link></td>
                 <td>{e.position}</td>
                 <td className="num">{e.pay_basis === "hourly" ? `${money(e.hourly_rate)}/hr` : `${money(e.monthly_rate)}/mo`}</td>
                 <td>{e.sss_no}</td><td>{e.philhealth_no}</td><td>{e.pagibig_no}</td><td>{e.tin}</td>

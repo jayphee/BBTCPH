@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/supabase/server";
+import { currentAdmin, requireSuperAdmin } from "@/lib/supabase/server";
 
 const TEXT = [
   "employee_no", "last_name", "first_name", "middle_name", "birth_date", "gender", "civil_status",
@@ -11,8 +11,10 @@ const TEXT = [
 ] as const;
 const BOOL = ["tax_exempt", "no_sss", "no_philhealth", "no_pagibig"] as const;
 
+const norm = (v: unknown) => (v == null ? "" : String(v).replace(/^(\d{2}:\d{2}):00$/, "$1"));
+
 export async function saveEmployee(id: string | null, formData: FormData) {
-  const supabase = await requireAdmin();
+  const { supabase, isSuper } = await currentAdmin();
   const row: Record<string, unknown> = {};
   for (const k of TEXT) {
     const v = String(formData.get(k) ?? "").trim();
@@ -29,12 +31,39 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   row.days_per_year = Number(formData.get("days_per_year"));
   row.rest_day = Number(formData.get("rest_day"));
   row.status ??= "active";
-  row.updated_at = new Date().toISOString();
 
+  if (!isSuper) {
+    // Admins can't change employee records directly: the super admin approves first.
+    let data = row;
+    if (id) {
+      const { data: current } = await supabase.from("employees").select("*").eq("id", id).single();
+      data = Object.fromEntries(
+        Object.entries(row).filter(([k, v]) => norm(current?.[k]) !== norm(v)),
+      );
+      if (!Object.keys(data).length) redirect(`/employees/${id}?notice=${encodeURIComponent("No changes to submit.")}`);
+    }
+    const { error } = await supabase
+      .from("employee_requests")
+      .insert({ employee_id: id, kind: id ? "update" : "create", data });
+    if (error) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent(error.message)}`);
+    revalidatePath("/approvals");
+    redirect(`/employees?notice=${encodeURIComponent("Sent to the super admin for approval.")}`);
+  }
+
+  row.updated_at = new Date().toISOString();
   const { error } = id
     ? await supabase.from("employees").update(row).eq("id", id)
     : await supabase.from("employees").insert(row);
   if (error) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent(error.message)}`);
   revalidatePath("/employees");
-  redirect("/employees");
+  redirect(id ? `/employees/${id}?notice=Saved.` : "/employees?notice=Employee added.");
+}
+
+export async function reviewRequest(requestId: string, approve: boolean, formData?: FormData) {
+  const { supabase } = await requireSuperAdmin();
+  const note = formData ? String(formData.get("note") ?? "").trim() || null : null;
+  const { error } = await supabase.rpc("review_employee_request", { p_id: requestId, p_approve: approve, p_note: note });
+  revalidatePath("/approvals");
+  revalidatePath("/employees");
+  redirect(`/approvals?${error ? `error=${encodeURIComponent(error.message)}` : `notice=${approve ? "Approved." : "Rejected."}`}`);
 }

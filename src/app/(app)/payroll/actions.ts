@@ -1,8 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/supabase/server";
-import { buildPayslip, isEmployedDuring, payPeriod, round2, snapshot, thirteenthMonth } from "@/lib/payroll";
+import { currentAdmin, requireAdmin, requireSuperAdmin } from "@/lib/supabase/server";
+import { buildPayslip, isEmployedDuring, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>;
@@ -99,13 +99,15 @@ async function generate(supabase: Supabase, runId: string) {
   if (run.status !== "draft") throw new Error("Only draft payroll runs can be recomputed.");
   if (run.kind === "thirteenth_month") return replacePayslips(supabase, runId, await thirteenthRows(supabase, run));
 
-  const [emps, att, hol, ded, adj] = await Promise.all([
+  const [emps, att, hol, ded, adj, settings] = await Promise.all([
     supabase.from("employees").select("*"),
     supabase.from("attendance").select("*").gte("date", run.period_start).lte("date", run.period_end),
     supabase.from("holidays").select("*").gte("date", run.period_start).lte("date", run.period_end),
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("adjustments").select("*").eq("payroll_run_id", runId),
+    supabase.from("app_settings").select("*").maybeSingle(),
   ]);
+  const rates = ratesFromSettings(settings.data);
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
 
   const rows = employees.map((employee) => {
@@ -116,6 +118,7 @@ async function generate(supabase: Supabase, runId: string) {
       holidays: (hol.data ?? []) as Holiday[],
       deductions: (ded.data ?? []) as Deduction[],
       adjustments: (adj.data ?? []) as Adjustment[],
+      rates,
     });
     return {
       payroll_run_id: runId,
@@ -167,9 +170,31 @@ export async function removeAdjustment(runId: string, id: string) {
   revalidatePath(`/payroll/${runId}`);
 }
 
-/** Locks the run and reduces loan balances by what was deducted. */
-export async function finalizeRun(runId: string) {
-  const supabase = await requireAdmin();
+/** Admin sends a draft payroll to the super admin for approval. */
+export async function submitRun(runId: string) {
+  const { supabase, email } = await currentAdmin();
+  await supabase.from("payroll_runs").update({ status: "submitted", submitted_by: email }).eq("id", runId).eq("status", "draft");
+  revalidatePath(`/payroll/${runId}`);
+}
+
+/** Super admin sends a submitted payroll back for corrections. */
+export async function returnRun(runId: string) {
+  const { supabase } = await requireSuperAdmin();
+  await supabase.from("payroll_runs").update({ status: "draft" }).eq("id", runId).eq("status", "submitted");
+  revalidatePath(`/payroll/${runId}`);
+}
+
+/** Super admin approves: locks the payslips, allows printing, and reduces loan balances. */
+export async function approveRun(runId: string) {
+  const { supabase, email } = await requireSuperAdmin();
+  const { data: updated, error } = await supabase
+    .from("payroll_runs")
+    .update({ status: "finalized", finalized_at: new Date().toISOString(), approved_by: email })
+    .eq("id", runId)
+    .in("status", ["draft", "submitted"])
+    .select("id");
+  if (error || !updated?.length) redirect(`/payroll/${runId}?error=${encodeURIComponent(error?.message ?? "Could not approve")}`);
+
   const { data: slips } = await supabase.from("payslips").select("details").eq("payroll_run_id", runId);
   const taken = new Map<string, number>();
   for (const s of (slips ?? []) as Pick<Payslip, "details">[]) {
@@ -185,17 +210,14 @@ export async function finalizeRun(runId: string) {
       await supabase.from("deductions").update({ balance, active: balance > 0 }).eq("id", d.id);
     }
   }
-  await supabase
-    .from("payroll_runs")
-    .update({ status: "finalized", finalized_at: new Date().toISOString() })
-    .eq("id", runId)
-    .eq("status", "draft");
   revalidatePath(`/payroll/${runId}`);
 }
 
-export async function markPaid(runId: string) {
-  const supabase = await requireAdmin();
-  await supabase.from("payroll_runs").update({ status: "paid" }).eq("id", runId).eq("status", "finalized");
+/** Marks an approved payroll as released (salaries handed out in cash). */
+export async function markPaid(runId: string, formData: FormData) {
+  const { supabase } = await currentAdmin();
+  const releasedAt = String(formData.get("released_at") || "") || null;
+  await supabase.from("payroll_runs").update({ status: "paid", released_at: releasedAt }).eq("id", runId).eq("status", "finalized");
   revalidatePath(`/payroll/${runId}`);
 }
 

@@ -1,4 +1,4 @@
-import { DAY_MULTIPLIERS, NIGHT_DIFF_RATE, type DayKind } from "./rates";
+import { DAY_MULTIPLIERS, DEFAULT_RATES, NIGHT_DIFF_RATE, type DayKind, type StatutoryRates } from "./rates";
 import { round2 } from "./money";
 import { pagibig, philhealth, sss, withholdingTaxSemiMonthly } from "./contributions";
 
@@ -59,6 +59,8 @@ export interface PayslipInput {
   nonTaxableAllowances?: PayItem[];
   /** Loans, cash advances and other deductions taken this period. */
   otherDeductions?: PayItem[];
+  /** Contribution rates from Settings; the standard rates when left out. */
+  rates?: StatutoryRates;
 }
 
 export interface PayslipResult {
@@ -221,9 +223,10 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
   const base = isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
   const none = isHourly ? basicPay <= 0 : employedShare <= 0;
-  const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base);
-  const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base);
-  const piM = emp.noPagibig || none ? { employee: 0, employer: 0 } : pagibig(base);
+  const rates = input.rates ?? DEFAULT_RATES;
+  const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base, rates);
+  const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base, rates);
+  const piM = emp.noPagibig || none ? { employee: 0, employer: 0 } : pagibig(base, rates);
 
   const sssShare = {
     employee: cutoffShare(sssM.employee, cutoff),

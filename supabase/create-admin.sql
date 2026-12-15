@@ -1,8 +1,9 @@
--- Creates a confirmed login and makes it an admin. Change the email and password on the next two lines.
+-- Creates a confirmed login and makes it an admin. Change the email, password and role (admin or super_admin) below.
 do $$
 declare
   v_email text := 'you@example.com';
   v_password text := 'change-me-123';
+  v_role text := 'super_admin';
   v_id uuid := gen_random_uuid();
 begin
   if exists (select 1 from auth.users where email = v_email) then
@@ -25,5 +26,6 @@ begin
       jsonb_build_object('sub', v_id::text, 'email', v_email, 'email_verified', true),
       'email', now(), now(), now());
   end if;
-  insert into public.admins (user_id) values (v_id) on conflict do nothing;
+  insert into public.admins (user_id, email, role) values (v_id, v_email, v_role)
+    on conflict (user_id) do update set email = excluded.email, role = excluded.role;
 end $$;

@@ -57,7 +57,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
           </span>
         )}
       </div>
-      {sp.saved && <p className="rounded bg-emerald-50 p-2 text-sm text-emerald-800">Saved.</p>}
+      {sp.saved && <p className="rounded bg-red-50 p-2 text-sm text-red-800">Saved.</p>}
       {sp.error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{String(sp.error)}</p>}
 
       <form action={saveAttendance.bind(null, date)} className="card overflow-x-auto p-0">

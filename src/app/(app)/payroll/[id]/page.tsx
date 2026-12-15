@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/supabase/server";
-import { formatDate, money, runTitle } from "@/lib/format";
+import { currentAdmin } from "@/lib/supabase/server";
+import { formatDate, money, runTitle, todayPH } from "@/lib/format";
+import StatusBadge from "@/components/StatusBadge";
 import { employeeName, isEmployedDuring, round2 } from "@/lib/payroll";
 import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
-import { addAdjustment, deleteDraftRun, finalizeRun, markPaid, recompute, removeAdjustment } from "../actions";
+import { addAdjustment, approveRun, deleteDraftRun, markPaid, recompute, removeAdjustment, returnRun, submitRun } from "../actions";
 
 const KIND_LABEL = {
   taxable_allowance: "Taxable earning",
@@ -16,7 +17,7 @@ const KIND_LABEL = {
 export default async function RunPage({ params, searchParams }: PageProps<"/payroll/[id]">) {
   const { id } = await params;
   const { error } = await searchParams;
-  const supabase = await requireAdmin();
+  const { supabase, isSuper } = await currentAdmin();
   const { data: runData } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
   if (!runData) notFound();
   const run = runData as PayrollRun;
@@ -30,6 +31,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const employees = ((empData ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
   const nameOf = new Map(employees.map((e) => [e.id, employeeName(e)]));
   const draft = run.status === "draft";
+  const printable = run.status === "finalized" || run.status === "paid";
   const is13th = run.kind === "thirteenth_month";
   const kinds = (is13th ? ["prior_basic", "deduction"] : ["taxable_allowance", "nontaxable_allowance", "deduction"]) as (keyof typeof KIND_LABEL)[];
 
@@ -50,21 +52,42 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="h1">{is13th ? runTitle(run) : `Payroll: ${runTitle(run)}`}</h1>
-          <p className="text-sm text-slate-600">Pay date {formatDate(run.pay_date)} · <span className="capitalize">{run.status}</span></p>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            Pay date {formatDate(run.pay_date)} <StatusBadge status={run.status} />
+            {run.submitted_by && <span>· submitted by {run.submitted_by}</span>}
+            {run.approved_by && <span>· approved by {run.approved_by}</span>}
+            {run.released_at && <span>· released {formatDate(run.released_at)}</span>}
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link className="btn" href={`/print/${id}`} target="_blank">Print all payslips</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {printable && <Link className="btn" href={`/print/${id}`} target="_blank">Print all payslips</Link>}
           {draft && <form action={recompute.bind(null, id)}><button className="btn-secondary">Recompute</button></form>}
-          {draft && <form action={finalizeRun.bind(null, id)}><button className="btn-secondary">Finalize and lock</button></form>}
-          {run.status === "finalized" && <form action={markPaid.bind(null, id)}><button className="btn-secondary">Mark as paid</button></form>}
+          {draft && !isSuper && <form action={submitRun.bind(null, id)}><button className="btn">Submit for approval</button></form>}
+          {isSuper && (draft || run.status === "submitted") && (
+            <form action={approveRun.bind(null, id)}><button className="btn">Approve payroll</button></form>
+          )}
+          {isSuper && run.status === "submitted" && (
+            <form action={returnRun.bind(null, id)}><button className="btn-secondary">Send back for changes</button></form>
+          )}
+          {run.status === "finalized" && (
+            <form action={markPaid.bind(null, id)} className="flex items-center gap-1">
+              <input className="input w-36" type="date" name="released_at" defaultValue={todayPH()} />
+              <button className="btn-secondary">Mark as released (cash)</button>
+            </form>
+          )}
           {draft && <form action={deleteDraftRun.bind(null, id)}><button className="btn-danger">Delete draft</button></form>}
         </div>
       </div>
       {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{String(error)}</p>}
       {draft && (
         <p className="rounded bg-amber-50 p-2 text-sm text-amber-800">
-          Draft. Click Recompute after changing attendance, employees or loans. Finalizing locks the payslips and
-          reduces loan balances.
+          Draft. Click Recompute after changing attendance, employees or loans.{" "}
+          {isSuper ? "Approving locks the payslips, allows printing and reduces loan balances." : "When it looks right, submit it for the super admin's approval."}
+        </p>
+      )}
+      {run.status === "submitted" && (
+        <p className="rounded bg-sky-50 p-2 text-sm text-sky-800">
+          Waiting for super admin approval. Payslips can be printed once approved.
         </p>
       )}
 
@@ -91,7 +114,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                     <td className="num">{money(t.taxableExcess)}</td>
                     <td className="num">{money(s.details.otherDeductions)}</td>
                     <td className="num font-semibold">{money(s.details.netPay)}</td>
-                    <td><Link className="text-emerald-700 hover:underline" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link></td>
+                    <td>{printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}</td>
                   </tr>
                 );
               })}
@@ -135,7 +158,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                   <td className="num">{money(d.withholdingTax)}</td>
                   <td className="num">{money(d.otherDeductions)}</td>
                   <td className="num font-semibold">{money(d.netPay)}</td>
-                  <td><Link className="text-emerald-700 hover:underline" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link></td>
+                  <td>{printable && <Link className="link" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link>}</td>
                 </tr>
               );
             })}

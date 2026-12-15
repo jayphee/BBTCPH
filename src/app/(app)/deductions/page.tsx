@@ -65,7 +65,7 @@ export default async function DeductionsPage({ searchParams }: PageProps<"/deduc
                   <td>{formatDate(d.start_date)}</td>
                   <td>
                     <form action={setDeductionActive.bind(null, d.id, !d.active)}>
-                      <button className="text-xs text-emerald-700 hover:underline">{d.active ? "Stop" : "Resume"}</button>
+                      <button className="text-xs text-red-700 hover:underline">{d.active ? "Stop" : "Resume"}</button>
                     </form>
                   </td>
                 </tr>

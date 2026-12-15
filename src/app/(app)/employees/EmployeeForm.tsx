@@ -22,7 +22,7 @@ function Check({ name, label, e }: { name: keyof Employee; label: string; e?: Em
   );
 }
 
-export default function EmployeeForm({ employee: e, error }: { employee?: Employee | null; error?: string }) {
+export default function EmployeeForm({ employee: e, error, isSuper = true }: { employee?: Employee | null; error?: string; isSuper?: boolean }) {
   return (
     <form action={saveEmployee.bind(null, e?.id ?? null)} className="space-y-4">
       {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
@@ -118,7 +118,7 @@ export default function EmployeeForm({ employee: e, error }: { employee?: Employ
         </div>
       </section>
 
-      <button className="btn" type="submit">Save employee</button>
+      <button className="btn" type="submit">{isSuper ? "Save employee" : "Submit for approval"}</button>
     </form>
   );
 }

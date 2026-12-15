@@ -1,35 +1,56 @@
-import Link from "next/link";
-import { requireAdmin } from "@/lib/supabase/server";
+import { currentAdmin } from "@/lib/supabase/server";
+import Logo from "@/components/Logo";
+import NavLinks, { type NavItem } from "@/components/NavLinks";
 import { signOut } from "../login/actions";
 
-const NAV = [
-  { href: "/", label: "Dashboard" },
-  { href: "/employees", label: "Employees" },
-  { href: "/attendance", label: "Attendance" },
-  { href: "/leave", label: "Leave" },
-  { href: "/deductions", label: "Loans & deductions" },
-  { href: "/payroll", label: "Payroll" },
-  { href: "/holidays", label: "Holidays" },
-];
+const ICONS = {
+  home: "M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",
+  people: "M16 20v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 10a4 4 0 100-8 4 4 0 000 8zM22 20v-2a4 4 0 00-3-3.9M16 2.1a4 4 0 010 7.8",
+  clock: "M12 22a10 10 0 100-20 10 10 0 000 20zM12 6v6l4 2",
+  calendar: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",
+  coins: "M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6",
+  payroll: "M4 4h16v16H4zM8 9h8M8 13h8M8 17h5",
+  check: "M9 12l2 2 4-4M12 22a10 10 0 100-20 10 10 0 000 20z",
+  flag: "M4 22V4M4 4h13l-2 4 2 4H4",
+  gear: "M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z",
+};
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  await requireAdmin();
+  const { supabase, email, isSuper } = await currentAdmin();
+  const [{ count: reqs }, { count: runs }] = await Promise.all([
+    supabase.from("employee_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
+    supabase.from("payroll_runs").select("*", { count: "exact", head: true }).eq("status", "submitted"),
+  ]);
+  const nav: NavItem[] = [
+    { href: "/", label: "Dashboard", icon: ICONS.home },
+    { href: "/attendance", label: "Attendance", icon: ICONS.clock },
+    { href: "/employees", label: "Employees", icon: ICONS.people },
+    { href: "/payroll", label: "Payroll", icon: ICONS.payroll },
+    { href: "/approvals", label: "Approvals", icon: ICONS.check, badge: (reqs ?? 0) + (runs ?? 0) },
+    { href: "/leave", label: "Leave", icon: ICONS.calendar },
+    { href: "/deductions", label: "Loans & deductions", icon: ICONS.coins },
+    { href: "/holidays", label: "Holidays", icon: ICONS.flag },
+    { href: "/settings", label: "Settings", icon: ICONS.gear },
+  ];
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="border-b border-slate-200 bg-white md:w-56 md:border-b-0 md:border-r print:hidden">
-        <div className="px-4 py-4 text-lg font-semibold text-emerald-800">BTTC Payroll</div>
-        <nav className="flex flex-wrap gap-1 px-2 pb-2 md:flex-col">
-          {NAV.map((n) => (
-            <Link key={n.href} href={n.href} className="rounded px-3 py-2 text-sm text-slate-700 hover:bg-slate-100">
-              {n.label}
-            </Link>
-          ))}
-          <form action={signOut}>
-            <button className="w-full rounded px-3 py-2 text-left text-sm text-slate-500 hover:bg-slate-100">Sign out</button>
-          </form>
+      <aside className="flex flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r print:hidden">
+        <div className="px-5 pb-3 pt-5">
+          <Logo className="h-9" />
+          <div className="mt-1 text-xs font-medium uppercase tracking-widest text-slate-400">Payroll</div>
+        </div>
+        <nav className="flex flex-1 flex-wrap gap-1 px-3 pb-3 md:flex-col md:flex-nowrap md:overflow-y-auto">
+          <NavLinks items={nav} />
         </nav>
+        <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-500">
+          <div className="truncate font-medium text-slate-700">{email}</div>
+          <div>{isSuper ? "Super admin" : "Admin"}</div>
+          <form action={signOut}><button className="mt-1 text-red-700 hover:underline">Sign out</button></form>
+        </div>
       </aside>
-      <main className="flex-1 p-4 md:p-6">{children}</main>
+      <main className="min-w-0 flex-1 p-4 md:p-8">
+        <div className="mx-auto max-w-6xl">{children}</div>
+      </main>
     </div>
   );
 }

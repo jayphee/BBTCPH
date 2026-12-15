@@ -63,3 +63,48 @@ export const DAY_MULTIPLIERS = {
 export const NIGHT_DIFF_RATE = 0.1;
 
 export type DayKind = keyof typeof DAY_MULTIPLIERS;
+
+/** Contribution settings an admin can change on the Settings page. */
+export interface StatutoryRates {
+  sssEmployeeRate: number;
+  sssEmployerRate: number;
+  sssMinMsc: number;
+  sssMaxMsc: number;
+  philhealthRate: number;
+  philhealthFloor: number;
+  philhealthCeiling: number;
+  pagibigEmployeeRate: number;
+  pagibigEmployerRate: number;
+  pagibigMaxSalary: number;
+}
+
+export const DEFAULT_RATES: StatutoryRates = {
+  sssEmployeeRate: RATES.sss.employeeRate,
+  sssEmployerRate: RATES.sss.employerRate,
+  sssMinMsc: RATES.sss.minMsc,
+  sssMaxMsc: RATES.sss.maxMsc,
+  philhealthRate: RATES.philhealth.rate,
+  philhealthFloor: RATES.philhealth.floor,
+  philhealthCeiling: RATES.philhealth.ceiling,
+  pagibigEmployeeRate: RATES.pagibig.employeeRate,
+  pagibigEmployerRate: RATES.pagibig.employerRate,
+  pagibigMaxSalary: RATES.pagibig.maxFundSalary,
+};
+
+/** Reads the rates from the app_settings row (snake_case), falling back to the standard values. */
+export function ratesFromSettings(row: Record<string, unknown> | null | undefined): StatutoryRates {
+  const n = (k: string, d: number) => (row && row[k] != null ? Number(row[k]) : d);
+  const d = DEFAULT_RATES;
+  return {
+    sssEmployeeRate: n("sss_employee_rate", d.sssEmployeeRate),
+    sssEmployerRate: n("sss_employer_rate", d.sssEmployerRate),
+    sssMinMsc: n("sss_min_msc", d.sssMinMsc),
+    sssMaxMsc: n("sss_max_msc", d.sssMaxMsc),
+    philhealthRate: n("philhealth_rate", d.philhealthRate),
+    philhealthFloor: n("philhealth_floor", d.philhealthFloor),
+    philhealthCeiling: n("philhealth_ceiling", d.philhealthCeiling),
+    pagibigEmployeeRate: n("pagibig_employee_rate", d.pagibigEmployeeRate),
+    pagibigEmployerRate: n("pagibig_employer_rate", d.pagibigEmployerRate),
+    pagibigMaxSalary: n("pagibig_max_salary", d.pagibigMaxSalary),
+  };
+}

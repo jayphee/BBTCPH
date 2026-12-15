@@ -12,6 +12,7 @@ import { computePayslip, type AttendanceDay } from "./compute";
 import { round2 } from "./money";
 import { datesBetween, weekday } from "./period";
 import { hoursFromTimes } from "./time";
+import type { StatutoryRates } from "./rates";
 
 export function employeeName(e: Pick<Employee, "last_name" | "first_name" | "middle_name">) {
   return `${e.last_name}, ${e.first_name}${e.middle_name ? ` ${e.middle_name.charAt(0)}.` : ""}`;
@@ -54,6 +55,7 @@ export function buildPayslip(args: {
   holidays: Holiday[];
   deductions: Deduction[];
   adjustments: Adjustment[];
+  rates?: StatutoryRates;
 }): { details: PayslipDetails; snapshot: EmployeeSnapshot } {
   const { employee: e, run } = args;
   const holidayByDate = new Map(args.holidays.map((h) => [h.date, h.type]));
@@ -129,6 +131,7 @@ export function buildPayslip(args: {
     taxableAllowances: taxableAllowanceItems,
     nonTaxableAllowances: nonTaxableAllowanceItems,
     otherDeductions: deductionItems,
+    rates: args.rates,
   });
 
   return {

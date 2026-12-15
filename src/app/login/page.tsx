@@ -1,4 +1,5 @@
 import { signIn } from "./actions";
+import Logo from "@/components/Logo";
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { error } = await searchParams;
@@ -11,11 +12,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           ? `Sign-in failed: ${String(error)}`
           : null;
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <form action={signIn} className="card w-full max-w-sm space-y-4">
-        <div>
-          <h1 className="h1">BTTC Payroll</h1>
-          <p className="text-sm text-slate-500">Sign in to continue</p>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-red-50 via-stone-50 to-white p-4">
+      <form action={signIn} className="card w-full max-w-sm space-y-4 p-6 shadow-lg">
+        <div className="text-center">
+          <Logo className="mx-auto h-12" />
+          <p className="mt-2 text-sm text-slate-500">Payroll · sign in to continue</p>
         </div>
         {message && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{message}</p>}
         <div>
@@ -27,7 +28,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <input className="input" id="password" name="password" type="password" required autoComplete="current-password" />
         </div>
         <button className="btn w-full justify-center" type="submit">Sign in</button>
-        <a href="/login/signup" className="block text-center text-sm text-emerald-700 hover:underline">Create an account</a>
+        <a href="/login/signup" className="link block text-center text-sm">Create an account</a>
       </form>
     </main>
   );

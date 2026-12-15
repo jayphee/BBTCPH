@@ -4,6 +4,7 @@ import { formatDate, money } from "@/lib/format";
 import type { PayrollRun, Payslip } from "@/lib/types";
 import { round2 } from "@/lib/payroll";
 import PrintButton from "./PrintButton";
+import Logo from "@/components/Logo";
 
 const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "BTTC";
 
@@ -13,6 +14,16 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
   const supabase = await requireAdmin();
   const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
   if (!run) notFound();
+  if (run.status === "draft" || run.status === "submitted") {
+    return (
+      <main className="mx-auto max-w-lg p-8 text-center">
+        <h1 className="h1">Not approved yet</h1>
+        <p className="mt-2 text-slate-600">Payslips can be printed after the super admin approves this payroll.</p>
+      </main>
+    );
+  }
+  const { data: settings } = await supabase.from("app_settings").select("payment_mode").maybeSingle();
+  const mode = settings?.payment_mode ?? "Cash";
   let q = supabase.from("payslips").select("*").eq("payroll_run_id", id);
   if (employee) q = q.eq("employee_id", String(employee));
   const { data } = await q;
@@ -25,14 +36,13 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
         <p className="text-sm text-slate-600">
           {slips.length} payslip{slips.length === 1 ? "" : "s"}. Each prints on one A4 page: employee&apos;s copy on top,
           company&apos;s copy below. Cut along the dashed line.
-          {(run as PayrollRun).status === "draft" && <b className="ml-1 text-amber-700">Draft: numbers may still change.</b>}
         </p>
         <PrintButton />
       </div>
       {slips.map((s) => (
         <div key={s.id} className="break-after-page">
-          <PayslipCard slip={s} run={run as PayrollRun} copy="EMPLOYEE'S COPY" />
-          <PayslipCard slip={s} run={run as PayrollRun} copy="COMPANY'S COPY" />
+          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} copy="EMPLOYEE'S COPY" />
+          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} copy="COMPANY'S COPY" />
         </div>
       ))}
     </div>
@@ -47,7 +57,7 @@ function Row({ label, value, bold }: { label: string; value: number; bold?: bool
   );
 }
 
-function PayslipCard({ slip, run, copy }: { slip: Payslip; run: PayrollRun; copy: string }) {
+function PayslipCard({ slip, run, copy, mode }: { slip: Payslip; run: PayrollRun; copy: string; mode: string }) {
   const d = slip.details;
   const e = slip.employee_snapshot;
   const t = d.thirteenth;
@@ -80,7 +90,8 @@ function PayslipCard({ slip, run, copy }: { slip: Payslip; run: PayrollRun; copy
     <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black print:h-[138mm]">
       <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
         <div>
-          <div className="text-base font-bold">{COMPANY}</div>
+          <Logo className="h-6" />
+          {COMPANY !== "BTTC" && <div className="text-xs font-bold">{COMPANY}</div>}
           <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>
         <div className="text-right">
@@ -110,7 +121,16 @@ function PayslipCard({ slip, run, copy }: { slip: Payslip; run: PayrollRun; copy
           <Row label="Total deductions" value={d.totalDeductions} bold />
         </div>
       </div>
-      <div className="mt-2 text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+        <div className="text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+        <div className="flex gap-6">
+          <span>Mode of payment: <b className="uppercase">{mode}</b></span>
+          <span>
+            Date received:{" "}
+            {run.released_at ? <b>{formatDate(run.released_at)}</b> : <span className="inline-block w-28 border-b border-black">&nbsp;</span>}
+          </span>
+        </div>
+      </div>
       <div className="mt-8 grid grid-cols-2 gap-10">
         <div className="border-t border-black pt-0.5 text-center">
           Released / authorized by (signature over printed name, date)

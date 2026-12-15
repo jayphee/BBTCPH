@@ -1,48 +1,238 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/supabase/server";
-import { formatDate, money } from "@/lib/format";
-import { employeeName } from "@/lib/payroll";
-import type { Employee } from "@/lib/types";
+import { currentAdmin } from "@/lib/supabase/server";
+import { formatDate, money, runTitle, todayPH } from "@/lib/format";
+import { employeeName, hoursFromTimes, round2 } from "@/lib/payroll";
+import { FIELD_LABELS, showValue } from "@/lib/fields";
+import { LEAVE_TYPES, type LeaveType } from "@/lib/leave";
+import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, PayrollRun, Payslip } from "@/lib/types";
+import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
 
-export default async function EditEmployeePage({ params, searchParams }: PageProps<"/employees/[id]">) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+type SlipWithRun = Payslip & { payroll_runs: Pick<PayrollRun, "period_start" | "period_end" | "kind" | "status" | "pay_date"> };
+
+export default async function EmployeeProfile({ params, searchParams }: PageProps<"/employees/[id]">) {
   const { id } = await params;
-  const { error } = await searchParams;
-  const supabase = await requireAdmin();
+  const sp = await searchParams;
+  const year = Number(sp.year) || Number(todayPH().slice(0, 4));
+  const { supabase, isSuper } = await currentAdmin();
   const { data } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const e = data as Employee;
-  const { data: slips } = await supabase
-    .from("payslips")
-    .select("payroll_run_id, net_pay, payroll_runs(period_start, period_end, kind)")
-    .eq("employee_id", id)
-    .order("created_at", { ascending: false })
-    .limit(12);
+
+  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes] = await Promise.all([
+    supabase.from("payslips").select("*, payroll_runs(period_start, period_end, kind, status, pay_date)").eq("employee_id", id),
+    supabase.from("attendance").select("*").eq("employee_id", id).gte("date", `${year}-01-01`).lte("date", `${year}-12-31`),
+    supabase.from("deductions").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
+    supabase.from("leave_credits").select("*").eq("employee_id", id).eq("year", year),
+    supabase.from("employee_logs").select("*").eq("employee_id", id).order("changed_at", { ascending: false }).limit(50),
+    supabase.from("employee_requests").select("*").eq("employee_id", id).eq("status", "pending"),
+  ]);
+  const slips = ((slipsRes.data ?? []) as SlipWithRun[]).sort((a, b) => b.payroll_runs.period_start.localeCompare(a.payroll_runs.period_start));
+  const attendance = (attRes.data ?? []) as AttendanceRow[];
+  const deductions = (dedRes.data ?? []) as Deduction[];
+  const credits = (credRes.data ?? []) as LeaveCredit[];
+  const logs = (logRes.data ?? []) as EmployeeLog[];
+  const pending = (reqRes.data ?? []) as EmployeeRequest[];
+
+  // Year-to-date totals from payslips of this year.
+  const ytd = slips.filter((s) => s.payroll_runs.period_start.startsWith(String(year)));
+  const sum = (f: (s: SlipWithRun) => number) => round2(ytd.reduce((t, s) => t + (f(s) || 0), 0));
+  const regular = ytd.filter((s) => s.payroll_runs.kind !== "thirteenth_month");
+  const basicYtd = round2(regular.reduce((t, s) => t + (s.details.basicEarned ?? 0), 0));
+
+  // Attendance summary per month.
+  const months = MONTHS.map(() => ({ present: 0, absent: 0, late: 0, hours: 0, ot: 0, leave: 0 }));
+  for (const a of attendance) {
+    const m = months[Number(a.date.slice(5, 7)) - 1];
+    if (a.status === "present") {
+      m.present += 1;
+      const h = a.time_in && a.time_out
+        ? hoursFromTimes(a.time_in, a.time_out, { shiftStart: e.shift_start, shiftEnd: e.shift_end, breakMinutes: a.break_minutes ?? e.break_minutes })
+        : { hoursWorked: Number(a.hours_worked), overtimeHours: Number(a.overtime_hours), lateMinutes: a.late_minutes };
+      m.hours += h.hoursWorked; m.ot += h.overtimeHours; m.late += h.lateMinutes;
+    } else if (a.status === "absent" || a.status === "unpaid_leave") m.absent += 1;
+    else if (a.status === "paid_leave") m.leave += 1;
+  }
+  const yearTotal = months.reduce((t, m) => ({
+    present: t.present + m.present, absent: t.absent + m.absent, late: t.late + m.late,
+    hours: t.hours + m.hours, ot: t.ot + m.ot, leave: t.leave + m.leave,
+  }), { present: 0, absent: 0, late: 0, hours: 0, ot: 0, leave: 0 });
+
+  // Leave tally.
+  const leaveUsed = new Map<string, number>();
+  for (const a of attendance) if (a.status === "paid_leave") leaveUsed.set(a.leave_type ?? "Other", (leaveUsed.get(a.leave_type ?? "Other") ?? 0) + 1);
+
+  // Loan payments taken in each payslip.
+  const payments = new Map<string, { run: string; amount: number; status: string }[]>();
+  for (const s of slips) for (const d of s.details.deductionItems ?? []) {
+    if (!d.deductionId) continue;
+    const list = payments.get(d.deductionId) ?? [];
+    list.push({ run: runTitle(s.payroll_runs), amount: d.amount, status: s.payroll_runs.status });
+    payments.set(d.deductionId, list);
+  }
 
   return (
-    <div className="space-y-4">
-      <h1 className="h1">{employeeName(e)}</h1>
-      <EmployeeForm employee={e} error={error as string | undefined} />
-      <div className="card">
-        <h2 className="mb-2 font-semibold">Payslips</h2>
-        <table className="table">
-          <thead><tr><th>Payroll</th><th className="num">Net pay</th><th /></tr></thead>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="h1">{employeeName(e)}</h1>
+          <p className="text-sm text-slate-600">
+            {e.employee_no} · {e.position ?? "No position"}{e.department ? `, ${e.department}` : ""} ·{" "}
+            {e.pay_basis === "hourly" ? `${money(e.hourly_rate)}/hour` : `${money(e.monthly_rate)}/month`} · hired {formatDate(e.hire_date) || "—"}
+            {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
+          </p>
+        </div>
+        <form className="flex items-center gap-2">
+          <label className="text-sm text-slate-600" htmlFor="year">Year</label>
+          <input className="input w-24" id="year" type="number" name="year" defaultValue={year} />
+          <button className="btn-secondary">Show</button>
+        </form>
+      </div>
+      {sp.notice && <p className="notice">{String(sp.notice)}</p>}
+      {sp.error && <p className="error">{String(sp.error)}</p>}
+      {pending.length > 0 && (
+        <p className="rounded bg-sky-50 p-2 text-sm text-sky-800">
+          {pending.length} change{pending.length > 1 ? "s" : ""} to this employee waiting for super admin approval.{" "}
+          <Link className="link" href="/approvals">View</Link>
+        </p>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label={`Net pay ${year}`} value={money(sum((s) => s.details.netPay))} sub={`${ytd.length} payslips`} />
+        <Stat label={`Gross pay ${year}`} value={money(sum((s) => s.details.grossPay))} />
+        <Stat label="Contributions paid (employee)" value={money(sum((s) => s.details.sss.employee + s.details.philhealth.employee + s.details.pagibig.employee))}
+          sub={`SSS ${money(sum((s) => s.details.sss.employee))} · PH ${money(sum((s) => s.details.philhealth.employee))} · Pag-IBIG ${money(sum((s) => s.details.pagibig.employee))}`} />
+        <Stat label="13th month so far" value={money(basicYtd / 12)} sub={`basic earned ${money(basicYtd)} ÷ 12`} />
+      </div>
+
+      <section className="card overflow-x-auto">
+        <h2 className="h2 mb-2">Attendance summary, {year}</h2>
+        <table className="table whitespace-nowrap">
+          <thead><tr><th>Month</th><th className="num">Days worked</th><th className="num">Hours</th><th className="num">Overtime</th><th className="num">Late</th><th className="num">Absences</th><th className="num">Leave days</th></tr></thead>
           <tbody>
-            {(slips ?? []).map((s) => {
-              const run = s.payroll_runs as unknown as { period_start: string; period_end: string; kind: string };
-              return (
-                <tr key={s.payroll_run_id}>
-                  <td>{run?.kind === "thirteenth_month" ? `13th month pay ${run.period_start.slice(0, 4)}` : `${formatDate(run?.period_start)} to ${formatDate(run?.period_end)}`}</td>
-                  <td className="num">{money(s.net_pay)}</td>
-                  <td><Link className="text-emerald-700 hover:underline" href={`/print/${s.payroll_run_id}?employee=${id}`} target="_blank">PDF</Link></td>
-                </tr>
-              );
-            })}
-            {!slips?.length && <tr><td colSpan={3} className="text-slate-500">No payslips yet.</td></tr>}
+            {months.map((m, i) => (m.present || m.absent || m.leave) ? (
+              <tr key={i}>
+                <td>{MONTHS[i]}</td><td className="num">{m.present}</td><td className="num">{round2(m.hours)}</td>
+                <td className="num">{round2(m.ot)} hrs</td><td className="num">{m.late} min</td>
+                <td className={`num ${m.absent ? "font-medium text-red-700" : ""}`}>{m.absent}</td><td className="num">{m.leave}</td>
+              </tr>
+            ) : null)}
+            {!attendance.length && <tr><td colSpan={7} className="text-slate-500">No attendance recorded this year.</td></tr>}
+          </tbody>
+          {attendance.length > 0 && (
+            <tfoot className="font-semibold"><tr>
+              <td className="px-2 py-2">Total</td><td className="num px-2">{yearTotal.present}</td><td className="num px-2">{round2(yearTotal.hours)}</td>
+              <td className="num px-2">{round2(yearTotal.ot)} hrs</td><td className="num px-2">{yearTotal.late} min</td>
+              <td className="num px-2">{yearTotal.absent}</td><td className="num px-2">{yearTotal.leave}</td>
+            </tr></tfoot>
+          )}
+        </table>
+      </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="card">
+          <h2 className="h2 mb-2">Leave credits, {year}</h2>
+          <table className="table">
+            <thead><tr><th>Type</th><th className="num">Given</th><th className="num">Used</th><th className="num">Left</th></tr></thead>
+            <tbody>
+              {(Object.keys(LEAVE_TYPES) as LeaveType[]).map((t) => {
+                const given = Number(credits.find((c) => c.leave_type === t)?.days ?? 0);
+                const used = leaveUsed.get(t) ?? 0;
+                if (!given && !used) return null;
+                return (
+                  <tr key={t}>
+                    <td>{LEAVE_TYPES[t]}</td><td className="num">{given}</td><td className="num">{used}</td>
+                    <td className={`num font-medium ${given - used < 0 ? "text-red-700" : ""}`}>{given - used}</td>
+                  </tr>
+                );
+              })}
+              {!credits.length && !leaveUsed.size && <tr><td colSpan={4} className="text-slate-500">No leave credits. <Link className="link" href="/leave">Set them on the Leave page.</Link></td></tr>}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="card">
+          <h2 className="h2 mb-2">Loans and deductions</h2>
+          {deductions.map((d) => {
+            const paid = payments.get(d.id) ?? [];
+            return (
+              <details key={d.id} className="border-b border-slate-100 py-2 last:border-0">
+                <summary className="flex cursor-pointer flex-wrap justify-between gap-2 text-sm">
+                  <span className="font-medium">{d.type}{d.description ? `: ${d.description}` : ""}</span>
+                  <span className="text-slate-600">
+                    {d.total_amount !== null ? `${money(d.balance)} left of ${money(d.total_amount)}` : "No end"} · {money(d.amount_per_payday)}/payday ·{" "}
+                    {d.active ? <span className="text-red-700">Active</span> : "Done"}
+                  </span>
+                </summary>
+                <table className="table mt-1">
+                  <tbody>
+                    {paid.map((p, i) => (
+                      <tr key={i}><td>{p.run}</td><td className="text-xs text-slate-500">{p.status === "draft" || p.status === "submitted" ? "not yet approved" : ""}</td><td className="num">{money(p.amount)}</td></tr>
+                    ))}
+                    {!paid.length && <tr><td className="text-slate-500">No payments yet. Started {formatDate(d.start_date)}.</td></tr>}
+                  </tbody>
+                </table>
+              </details>
+            );
+          })}
+          {!deductions.length && <p className="text-sm text-slate-500">No loans or recurring deductions.</p>}
+        </section>
+      </div>
+
+      <section className="card overflow-x-auto">
+        <h2 className="h2 mb-2">Payslip records ({slips.length})</h2>
+        <table className="table whitespace-nowrap">
+          <thead><tr><th>Payroll</th><th>Status</th><th className="num">Gross</th><th className="num">Deductions</th><th className="num">Net pay</th><th /></tr></thead>
+          <tbody>
+            {slips.map((s) => (
+              <tr key={s.id}>
+                <td><Link className="link" href={`/payroll/${s.payroll_run_id}`}>{runTitle(s.payroll_runs)}</Link></td>
+                <td><StatusBadge status={s.payroll_runs.status} /></td>
+                <td className="num">{money(s.gross_pay)}</td><td className="num">{money(s.total_deductions)}</td>
+                <td className="num font-medium">{money(s.net_pay)}</td>
+                <td>{(s.payroll_runs.status === "finalized" || s.payroll_runs.status === "paid") &&
+                  <Link className="link" href={`/print/${s.payroll_run_id}?employee=${id}`} target="_blank">Print</Link>}</td>
+              </tr>
+            ))}
+            {!slips.length && <tr><td colSpan={6} className="text-slate-500">No payslips yet.</td></tr>}
           </tbody>
         </table>
-      </div>
+      </section>
+
+      <section className="card">
+        <h2 className="h2 mb-2">Change log</h2>
+        <ul className="space-y-2 text-sm">
+          {logs.map((l) => (
+            <li key={l.id} className="border-b border-slate-100 pb-2 last:border-0">
+              <div className="text-xs text-slate-500">
+                {new Date(l.changed_at).toLocaleString("en-PH", { timeZone: "Asia/Manila" })} · {l.action === "created" ? "Created" : "Edited"} by {l.changed_by ?? "unknown"}
+                {l.approved_by && `, approved by ${l.approved_by}`}
+              </div>
+              {Object.entries(l.changes).filter(([k]) => FIELD_LABELS[k]).map(([k, [from, to]]) => (
+                <div key={k}><span className="text-slate-500">{FIELD_LABELS[k]}:</span> {showValue(from)} → <b>{showValue(to)}</b></div>
+              ))}
+            </li>
+          ))}
+          {!logs.length && <li className="text-slate-500">No changes recorded yet.</li>}
+        </ul>
+      </section>
+
+      <details className="card" open={Boolean(sp.edit)}>
+        <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
+        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} /></div>
+      </details>
+    </div>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="card">
+      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
+      <div className="text-xl font-semibold">₱ {value}</div>
+      {sub && <div className="text-xs text-slate-500">{sub}</div>}
     </div>
   );
 }

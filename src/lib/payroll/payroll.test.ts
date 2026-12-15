@@ -180,3 +180,13 @@ describe("hourly pay", () => {
     expect(r.basicEarned).toBe(3_050);
   });
 });
+
+import { DEFAULT_RATES } from "./rates";
+describe("custom rates from Settings", () => {
+  it("uses the rates passed in", () => {
+    const rates = { ...DEFAULT_RATES, sssEmployeeRate: 0.06, philhealthRate: 0.06, pagibigMaxSalary: 5_000 };
+    expect(sss(20_000, rates).employee).toBe(1_200);
+    expect(philhealth(20_000, rates).employee).toBe(600);
+    expect(pagibig(20_000, rates).employee).toBe(100);
+  });
+});

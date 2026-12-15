@@ -32,3 +32,25 @@ export async function requireAdmin() {
   if (!isAdmin) redirect("/login?error=not-admin");
   return supabase;
 }
+
+export type Role = "admin" | "super_admin";
+
+/** The signed-in admin with their role. Redirects to login if not an admin. */
+export async function currentAdmin() {
+  const supabase = await requireAdmin();
+  const { data: claims } = await supabase.auth.getClaims();
+  const { data } = await supabase
+    .from("admins")
+    .select("role, email")
+    .eq("user_id", String(claims?.claims.sub))
+    .maybeSingle();
+  const role = (data?.role ?? "admin") as Role;
+  return { supabase, role, email: (data?.email as string | null) ?? null, isSuper: role === "super_admin" };
+}
+
+/** For actions only a super admin may take. */
+export async function requireSuperAdmin() {
+  const me = await currentAdmin();
+  if (!me.isSuper) redirect("/?error=super-admin-only");
+  return me;
+}

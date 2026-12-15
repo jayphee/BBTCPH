@@ -59,6 +59,15 @@ Rates are in `src/lib/payroll/rates.ts`. When an agency changes its rates, updat
 
 Import the GitHub repo at [vercel.com/new](https://vercel.com/new), add the same three environment variables, and deploy.
 
+## Roles and approvals
+
+- **Admin**: logs attendance, prepares payroll, manages leave and loans, and *requests* employee additions and edits.
+- **Super admin**: everything an admin can do, plus approving employee requests and payroll, and Settings
+  (contribution rates, payment mode, users and roles).
+- Payroll goes Draft → Waiting for approval → Approved → Released. Payslips can only be printed once approved.
+- Every change to an employee is logged (who requested it, who approved it, old and new values) on their profile.
+- Create a super admin with `supabase/create-admin.sql`.
+
 ## Using it
 
 1. **Employees**: add each employee with monthly rate, rest day and government numbers.

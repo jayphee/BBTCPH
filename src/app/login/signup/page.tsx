@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { signUp } from "../actions";
+import Logo from "@/components/Logo";
 
 export default async function SignUpPage({ searchParams }: PageProps<"/login/signup">) {
   const { error, check } = await searchParams;
@@ -9,16 +10,16 @@ export default async function SignUpPage({ searchParams }: PageProps<"/login/sig
   const open = Boolean(data?.open_signup);
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="card w-full max-w-sm space-y-4">
-        <div>
-          <h1 className="h1">Create an account</h1>
-          <p className="text-sm text-slate-500">BTTC Payroll demo</p>
+    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-red-50 via-stone-50 to-white p-4">
+      <div className="card w-full max-w-sm space-y-4 p-6 shadow-lg">
+        <div className="text-center">
+          <Logo className="mx-auto h-12" />
+          <p className="mt-2 text-sm text-slate-500">Create an admin account</p>
         </div>
         {!open ? (
           <p className="text-sm text-slate-600">Sign-up is closed. Ask the owner for an account.</p>
         ) : check ? (
-          <p className="rounded bg-emerald-50 p-2 text-sm text-emerald-800">
+          <p className="rounded bg-red-50 p-2 text-sm text-red-800">
             Check your email for a confirmation link, then sign in.
           </p>
         ) : (
@@ -35,7 +36,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/login/sig
             <button className="btn w-full justify-center" type="submit">Create account</button>
           </form>
         )}
-        <Link href="/login" className="block text-sm text-emerald-700 hover:underline">Back to sign in</Link>
+        <Link href="/login" className="block text-sm text-red-700 hover:underline">Back to sign in</Link>
       </div>
     </main>
   );
