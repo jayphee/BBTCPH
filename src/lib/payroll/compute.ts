@@ -43,6 +43,11 @@ export interface PayslipInput {
   /** 1 = 1st to 15th (paid on the 15th), 2 = 16th to end of month (paid on the 30th). */
   cutoff: 1 | 2;
   attendance: AttendanceDay[];
+  /**
+   * Working days in this period before the hire date or after the separation date.
+   * Deducted at the daily rate, and contributions are reduced in proportion.
+   */
+  notEmployedDays?: number;
   taxableAllowances?: PayItem[];
   nonTaxableAllowances?: PayItem[];
   /** Loans, cash advances and other deductions taken this period. */
@@ -52,10 +57,14 @@ export interface PayslipInput {
 export interface PayslipResult {
   rates: { monthly: number; daily: number; hourly: number };
   basicPay: number;
+  notEmployedDays: number;
+  notEmployedDeduction: number;
   absenceDays: number;
   absenceDeduction: number;
   lateUndertimeMinutes: number;
   lateUndertimeDeduction: number;
+  /** Basic pay actually earned (after absences, late and proration). Used for 13th month pay. */
+  basicEarned: number;
   holidayRestDayPremium: number;
   overtimeHours: number;
   overtimePay: number;
@@ -141,8 +150,11 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   }
 
   const basicPay = cutoffShare(monthly, cutoff);
-  const absenceDeduction = round2(absenceDays * daily);
+  const notEmployedDays = input.notEmployedDays ?? 0;
+  const notEmployedDeduction = round2(Math.min(basicPay, notEmployedDays * daily));
+  const absenceDeduction = round2(Math.min(basicPay - notEmployedDeduction, absenceDays * daily));
   const lateUndertimeDeduction = round2(lateUndertimeMinutes * perMinute);
+  const basicEarned = round2(Math.max(0, basicPay - notEmployedDeduction - absenceDeduction - lateUndertimeDeduction));
   const holidayRestDayPremium = round2(premium);
   const overtimePay = round2(otPay);
   const nightDiffPay = round2(ndPay);
@@ -151,6 +163,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
 
   const grossPay = round2(
     basicPay -
+      notEmployedDeduction -
       absenceDeduction -
       lateUndertimeDeduction +
       holidayRestDayPremium +
@@ -161,9 +174,13 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   );
 
   // Contributions are computed on the monthly rate and split across both paydays.
-  const sssM = emp.noSss ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(monthly);
-  const phM = emp.noPhilhealth ? { employee: 0, employer: 0 } : philhealth(monthly);
-  const piM = emp.noPagibig ? { employee: 0, employer: 0 } : pagibig(monthly);
+  // For someone hired or separated mid-period, the rate is reduced to the part of the period they were employed.
+  const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
+  const base = round2(monthly * employedShare);
+  const none = employedShare <= 0;
+  const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base);
+  const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base);
+  const piM = emp.noPagibig || none ? { employee: 0, employer: 0 } : pagibig(base);
 
   const sssShare = {
     employee: cutoffShare(sssM.employee, cutoff),
@@ -189,10 +206,13 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   return {
     rates: { monthly, daily: round2(daily), hourly: round2(hourly) },
     basicPay,
+    notEmployedDays,
+    notEmployedDeduction,
     absenceDays,
     absenceDeduction,
     lateUndertimeMinutes,
     lateUndertimeDeduction,
+    basicEarned,
     holidayRestDayPremium,
     overtimeHours: otHours,
     overtimePay,

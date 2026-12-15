@@ -24,12 +24,20 @@ All rules live in `src/lib/payroll/` and are covered by tests (`npm test`).
 - **Withholding tax**: BIR semi-monthly table (TRAIN, 2023 onward) on gross minus non-taxable allowances and employee
   contributions. Tick "tax exempt" for minimum wage earners.
 
+- **Mid-period hires and separations**: working days before the hire date or after the separation date are deducted
+  at the daily rate, and contributions are reduced in proportion.
+- **13th month pay** (PD 851): total basic salary earned in the year (after absences and lates, without overtime,
+  premiums or allowances) ÷ 12. Up to ₱90,000 is tax-free; any excess is shown as taxable for the year-end adjustment.
+  For months paid before this system, add each employee's earlier basic salary inside the 13th month run.
+- **Leave**: credits per employee per year (SIL, vacation, sick, other). Marking a day as paid leave in Attendance uses
+  one day. "Give 5 days SIL" grants service incentive leave to everyone with a year of service.
+
 Rates are in `src/lib/payroll/rates.ts`. When an agency changes its rates, update that file and the tests.
 
 ## Setup
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the Supabase SQL editor, run `supabase/migrations/0001_init.sql`, then `0002_holidays.sql`.
+2. In the Supabase SQL editor, run each file in `supabase/migrations/` in order (0001, 0002, 0003).
 3. In Supabase > Authentication > Users, add a user (email + password) for each admin. Then, in the SQL editor:
    ```sql
    insert into admins select id from auth.users where email = 'owner@example.com';
@@ -51,7 +59,9 @@ Import the GitHub repo at [vercel.com/new](https://vercel.com/new), add the same
 4. **Payroll**: pick the month and payday and click Generate. Add one-time allowances or deductions, check the totals,
    then **Print all payslips** (two per A4 page) or **Print** a single employee. Click **Finalize and lock** when done;
    this freezes the payslips and reduces loan balances.
-5. **Holidays**: add Eid'l Fitr, Eid'l Adha and local holidays when they are proclaimed.
+5. **13th month pay**: on the Payroll page, pick the year and click Generate 13th month pay (pay by December 24).
+6. **Leave**: set each employee's leave credits for the year; mark leave days in Attendance.
+7. **Holidays**: add Eid'l Fitr, Eid'l Adha and local holidays when they are proclaimed.
 
 ## Local development with a local database
 
@@ -59,5 +69,4 @@ Import the GitHub repo at [vercel.com/new](https://vercel.com/new), add the same
 
 ## Not covered yet
 
-13th month pay, leave balances, prorating pay for mid-period hires (record their earlier days as absent),
-and BIR Form 2316 / annual tax adjustment.
+BIR Form 2316 and the year-end tax adjustment, and cash conversion of unused leave (add it as a one-time earning).

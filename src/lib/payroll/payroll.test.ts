@@ -118,3 +118,17 @@ describe("computePayslip", () => {
     expect(r.netPay).toBe(13_050);
   });
 });
+
+import { thirteenthMonth } from "./thirteenth";
+describe("13th month pay", () => {
+  it("is one twelfth of basic salary earned, exempt up to 90,000", () => {
+    const r = thirteenthMonth(26_100 * 12 - 1_275);
+    expect(r.thirteenth.amount).toBe(25_993.75);
+    expect(r.nonTaxableAllowances).toBe(25_993.75);
+    expect(r.netPay).toBe(25_993.75);
+    const big = thirteenthMonth(1_200_000, 500);
+    expect(big.thirteenth.exempt).toBe(90_000);
+    expect(big.thirteenth.taxableExcess).toBe(10_000);
+    expect(big.netPay).toBe(99_500);
+  });
+});

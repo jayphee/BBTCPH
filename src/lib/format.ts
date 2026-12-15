@@ -15,3 +15,9 @@ export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
 export function todayPH() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
 }
+
+export function runTitle(r: { kind?: string; period_start: string; period_end: string }) {
+  return r.kind === "thirteenth_month"
+    ? `13th month pay ${r.period_start.slice(0, 4)}`
+    : `${formatDate(r.period_start)} to ${formatDate(r.period_end)}`;
+}

@@ -37,9 +37,9 @@ describe("buildPayslip", () => {
       holidays: [{ date: "2027-01-01", name: "New Year", type: "regular" }],
       attendance: [
         // Jan 1 2027 is a Friday (regular holiday), Jan 3 is a Sunday (rest day)
-        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null },
-        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null },
-        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null },
+        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
+        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
+        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null },
       ],
       deductions: [ded({}), ded({ id: "d2", start_date: "2027-02-01" })],
       adjustments: [],
@@ -48,5 +48,20 @@ describe("buildPayslip", () => {
     expect(details.holidayRestDayPremium).toBe(1_200 + 1_560);
     expect(details.absenceDeduction).toBe(0);
     expect(details.deductionItems).toEqual([{ label: "Cash Advance", amount: 1_000, deductionId: "d1" }]);
+  });
+});
+
+describe("proration", () => {
+  it("deducts working days before the hire date and scales contributions", () => {
+    const { details } = buildPayslip({
+      employee: { ...emp, hire_date: "2027-01-11" }, // Monday; Jan 1-10 has 8 non-Sunday days
+      run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      holidays: [], attendance: [], deductions: [], adjustments: [],
+    });
+    expect(details.notEmployedDays).toBe(8);
+    expect(details.notEmployedDeduction).toBe(9_600);
+    expect(details.basicEarned).toBe(3_450);
+    // base = 26,100 x 3,450/13,050 = 6,900 -> MSC 7,000 -> 350 / 2
+    expect(details.sss.employee).toBe(175);
   });
 });

@@ -3,12 +3,13 @@ import { formatDate, todayPH, WEEKDAYS } from "@/lib/format";
 import { employeeName, weekday } from "@/lib/payroll";
 import type { AttendanceRow, Employee, Holiday } from "@/lib/types";
 import { saveAttendance } from "./actions";
+import { LEAVE_TYPES } from "@/lib/leave";
 
 const STATUS = [
   ["present", "Present"],
   ["absent", "Absent"],
   ["off", "Day off / not working"],
-  ["paid_leave", "Paid leave"],
+  ...Object.entries(LEAVE_TYPES).map(([k, l]) => [`paid_leave:${k}`, `Paid leave: ${l}`] as const),
   ["unpaid_leave", "Unpaid leave"],
 ] as const;
 
@@ -65,7 +66,9 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
             {employees.map((e) => {
               const r = byEmp.get(e.id);
               const isRest = wd === e.rest_day;
-              const defaultStatus = r?.status ?? (isRest || holiday ? "off" : "present");
+              const defaultStatus = r
+                ? r.status === "paid_leave" ? `paid_leave:${r.leave_type ?? "Other"}` : r.status
+                : isRest || holiday ? "off" : "present";
               return (
                 <tr key={e.id} className={r ? "" : "bg-slate-50/50"}>
                   <td>

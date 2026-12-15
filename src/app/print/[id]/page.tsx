@@ -43,8 +43,12 @@ function Row({ label, value, bold }: { label: string; value: number; bold?: bool
 function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
   const d = slip.details;
   const e = slip.employee_snapshot;
-  const earnings: [string, number][] = [
+  const t = d.thirteenth;
+  const earnings: [string, number][] = t ? [
+    [`13th month pay (₱${money(t.basicTotal)} basic ÷ 12)`, t.amount],
+  ] : [
     ["Basic pay (semi-monthly)", d.basicPay],
+    [`Not yet employed / separated (${d.notEmployedDays ?? 0} day${d.notEmployedDays === 1 ? "" : "s"})`, -(d.notEmployedDeduction ?? 0)],
     [`Absences (${d.absenceDays} day${d.absenceDays === 1 ? "" : "s"})`, -d.absenceDeduction],
     [`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction],
     ["Holiday/rest day pay", d.holidayRestDayPremium],
@@ -53,31 +57,31 @@ function PayslipCard({ slip, run }: { slip: Payslip; run: PayrollRun }) {
     ...d.taxableAllowanceItems.map((i): [string, number] => [i.label, i.amount]),
     ...d.nonTaxableAllowanceItems.map((i): [string, number] => [i.label, i.amount]),
   ];
-  const deductions: [string, number][] = [
+  const deductions: [string, number][] = t ? d.deductionItems.map((i): [string, number] => [i.label, i.amount]) : [
     ["SSS", d.sss.employee],
     ["PhilHealth", d.philhealth.employee],
     ["Pag-IBIG", d.pagibig.employee],
     ["Withholding tax", d.withholdingTax],
     ...d.deductionItems.map((i): [string, number] => [i.label, i.amount]),
   ];
-  const keep = ([, v]: [string, number], i: number) => v !== 0 || i === 0;
+  const keep = ([, v]: [string, number], i: number) => v !== 0 || (i === 0 && !t);
 
   return (
     <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black [&:nth-of-type(2n)]:break-after-page print:h-[138mm]">
       <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
         <div>
           <div className="text-base font-bold">{COMPANY}</div>
-          <div className="font-semibold">PAYSLIP</div>
+          <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"}</div>
         </div>
         <div className="text-right">
-          <div>Period: {formatDate(run.period_start)} to {formatDate(run.period_end)}</div>
+          <div>{t ? `Year ${run.period_start.slice(0, 4)}` : `Period: ${formatDate(run.period_start)} to ${formatDate(run.period_end)}`}</div>
           <div>Pay date: {formatDate(run.pay_date)}</div>
         </div>
       </div>
       <div className="mb-2 grid grid-cols-2 gap-x-4">
         <div><b>{e.name}</b> ({e.employee_no})</div>
         <div>Position: {e.position ?? ""}{e.department ? `, ${e.department}` : ""}</div>
-        <div>Monthly rate: {money(e.monthly_rate)} · Daily: {money(d.rates.daily)}</div>
+        <div>Monthly rate: {money(e.monthly_rate)}{t ? "" : ` · Daily: ${money(d.rates.daily)}`}</div>
         <div>SSS {e.sss_no ?? "-"} · PhilHealth {e.philhealth_no ?? "-"}<br />Pag-IBIG {e.pagibig_no ?? "-"} · TIN {e.tin ?? "-"}</div>
       </div>
       <div className="grid grid-cols-2 gap-6">

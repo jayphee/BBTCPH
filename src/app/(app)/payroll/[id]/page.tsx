@@ -1,12 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/server";
-import { formatDate, money } from "@/lib/format";
-import { round2 } from "@/lib/payroll";
-import type { Adjustment, PayrollRun, Payslip } from "@/lib/types";
+import { formatDate, money, runTitle } from "@/lib/format";
+import { employeeName, isEmployedDuring, round2 } from "@/lib/payroll";
+import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
 import { addAdjustment, deleteDraftRun, finalizeRun, markPaid, recompute, removeAdjustment } from "../actions";
 
-const KIND_LABEL = { taxable_allowance: "Taxable earning", nontaxable_allowance: "Non-taxable allowance", deduction: "Deduction" };
+const KIND_LABEL = {
+  taxable_allowance: "Taxable earning",
+  nontaxable_allowance: "Non-taxable allowance",
+  deduction: "Deduction",
+  prior_basic: "Basic salary earned before this system",
+};
 
 export default async function RunPage({ params, searchParams }: PageProps<"/payroll/[id]">) {
   const { id } = await params;
@@ -15,14 +20,18 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const { data: runData } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
   if (!runData) notFound();
   const run = runData as PayrollRun;
-  const [{ data: slipData }, { data: adjData }] = await Promise.all([
+  const [{ data: slipData }, { data: adjData }, { data: empData }] = await Promise.all([
     supabase.from("payslips").select("*").eq("payroll_run_id", id),
     supabase.from("adjustments").select("*").eq("payroll_run_id", id),
+    supabase.from("employees").select("*").order("last_name"),
   ]);
   const slips = ((slipData ?? []) as Payslip[]).sort((a, b) => a.employee_snapshot.name.localeCompare(b.employee_snapshot.name));
   const adjustments = (adjData ?? []) as Adjustment[];
-  const nameOf = new Map(slips.map((s) => [s.employee_id, s.employee_snapshot.name]));
+  const employees = ((empData ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
+  const nameOf = new Map(employees.map((e) => [e.id, employeeName(e)]));
   const draft = run.status === "draft";
+  const is13th = run.kind === "thirteenth_month";
+  const kinds = (is13th ? ["prior_basic", "deduction"] : ["taxable_allowance", "nontaxable_allowance", "deduction"]) as (keyof typeof KIND_LABEL)[];
 
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
@@ -40,7 +49,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="h1">Payroll: {formatDate(run.period_start)} to {formatDate(run.period_end)}</h1>
+          <h1 className="h1">{is13th ? runTitle(run) : `Payroll: ${runTitle(run)}`}</h1>
           <p className="text-sm text-slate-600">Pay date {formatDate(run.pay_date)} · <span className="capitalize">{run.status}</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -59,6 +68,47 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
         </p>
       )}
 
+      {is13th ? (
+        <div className="card overflow-x-auto p-0">
+          <table className="table whitespace-nowrap">
+            <thead>
+              <tr>
+                <th>Employee</th><th className="num">Basic earned (payroll)</th><th className="num">Earlier basic</th>
+                <th className="num">13th month</th><th className="num">Non-taxable</th><th className="num">Taxable excess</th>
+                <th className="num">Deductions</th><th className="num">Net pay</th><th />
+              </tr>
+            </thead>
+            <tbody>
+              {slips.map((s) => {
+                const t = s.details.thirteenth!;
+                return (
+                  <tr key={s.id}>
+                    <td>{s.employee_snapshot.name}</td>
+                    <td className="num">{money(t.basicTotal - (t.priorBasic ?? 0))}</td>
+                    <td className="num">{money(t.priorBasic ?? 0)}</td>
+                    <td className="num font-medium">{money(t.amount)}</td>
+                    <td className="num">{money(t.exempt)}</td>
+                    <td className="num">{money(t.taxableExcess)}</td>
+                    <td className="num">{money(s.details.otherDeductions)}</td>
+                    <td className="num font-semibold">{money(s.details.netPay)}</td>
+                    <td><Link className="text-emerald-700 hover:underline" href={`/print/${id}?employee=${s.employee_id}`} target="_blank">Print</Link></td>
+                  </tr>
+                );
+              })}
+              {!slips.length && <tr><td colSpan={9} className="text-slate-500">No basic salary recorded for this year yet.</td></tr>}
+            </tbody>
+            <tfoot className="font-semibold">
+              <tr><td className="px-2 py-2">Total ({slips.length})</td><td /><td />
+                <td className="num px-2">{money(T.gross)}</td><td /><td />
+                <td className="num px-2">{money(T.other)}</td><td className="num px-2">{money(T.net)}</td><td /></tr>
+            </tfoot>
+          </table>
+          <p className="p-3 text-xs text-slate-500">
+            Up to ₱90,000 of 13th month pay and other benefits is tax-free. Any taxable excess is not withheld here;
+            include it in the year-end tax adjustment.
+          </p>
+        </div>
+      ) : (<>
       <div className="card overflow-x-auto p-0">
         <table className="table whitespace-nowrap">
           <thead>
@@ -75,7 +125,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                 <tr key={s.id}>
                   <td>{s.employee_snapshot.name}</td>
                   <td className="num">{money(d.basicPay)}</td>
-                  <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction))}</td>
+                  <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)))}</td>
                   <td className="num">{money(d.overtimePay + d.nightDiffPay + d.holidayRestDayPremium)}</td>
                   <td className="num">{money(d.taxableAllowances + d.nonTaxableAllowances)}</td>
                   <td className="num font-medium">{money(d.grossPay)}</td>
@@ -112,18 +162,19 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
           <div>Pag-IBIG: <b>{money(T.piEr)}</b> · total remit {money(T.piEr + T.piEe)}</div>
         </div>
       </div>
+      </>)}
 
       <div className="card space-y-3">
         <h2 className="font-semibold">One-time earnings and deductions</h2>
         {draft && (
           <form action={addAdjustment.bind(null, id)} className="grid gap-2 sm:grid-cols-5">
             <select className="input" name="employee_id" required>
-              {slips.map((s) => <option key={s.employee_id} value={s.employee_id}>{s.employee_snapshot.name}</option>)}
+              {employees.map((e) => <option key={e.id} value={e.id}>{employeeName(e)}</option>)}
             </select>
             <select className="input" name="kind">
-              {Object.entries(KIND_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              {kinds.map((v) => <option key={v} value={v}>{KIND_LABEL[v]}</option>)}
             </select>
-            <input className="input" name="label" placeholder="e.g. Rice allowance, Bonus, Breakage" required />
+            <input className="input" name="label" placeholder={is13th ? "e.g. Jan to Nov 2026 basic salary" : "e.g. Rice allowance, Bonus, Breakage"} required />
             <input className="input" name="amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
             <button className="btn justify-center">Add</button>
           </form>

@@ -15,7 +15,7 @@ export default async function EditEmployeePage({ params, searchParams }: PagePro
   const e = data as Employee;
   const { data: slips } = await supabase
     .from("payslips")
-    .select("payroll_run_id, net_pay, payroll_runs(period_start, period_end)")
+    .select("payroll_run_id, net_pay, payroll_runs(period_start, period_end, kind)")
     .eq("employee_id", id)
     .order("created_at", { ascending: false })
     .limit(12);
@@ -27,15 +27,15 @@ export default async function EditEmployeePage({ params, searchParams }: PagePro
       <div className="card">
         <h2 className="mb-2 font-semibold">Payslips</h2>
         <table className="table">
-          <thead><tr><th>Period</th><th className="num">Net pay</th><th /></tr></thead>
+          <thead><tr><th>Payroll</th><th className="num">Net pay</th><th /></tr></thead>
           <tbody>
             {(slips ?? []).map((s) => {
-              const run = s.payroll_runs as unknown as { period_start: string; period_end: string };
+              const run = s.payroll_runs as unknown as { period_start: string; period_end: string; kind: string };
               return (
                 <tr key={s.payroll_run_id}>
-                  <td>{formatDate(run?.period_start)} to {formatDate(run?.period_end)}</td>
+                  <td>{run?.kind === "thirteenth_month" ? `13th month pay ${run.period_start.slice(0, 4)}` : `${formatDate(run?.period_start)} to ${formatDate(run?.period_end)}`}</td>
                   <td className="num">{money(s.net_pay)}</td>
-                  <td><Link className="text-emerald-700 hover:underline" href={`/payroll/${s.payroll_run_id}/payslips?employee=${id}`} target="_blank">PDF</Link></td>
+                  <td><Link className="text-emerald-700 hover:underline" href={`/print/${s.payroll_run_id}?employee=${id}`} target="_blank">PDF</Link></td>
                 </tr>
               );
             })}

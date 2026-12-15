@@ -49,6 +49,7 @@ export interface AttendanceRow {
   overtime_hours: number;
   night_diff_hours: number;
   remarks: string | null;
+  leave_type: string | null;
 }
 
 export interface Deduction {
@@ -69,6 +70,7 @@ export interface PayrollRun {
   period_end: string;
   pay_date: string;
   cutoff: 1 | 2;
+  kind: "regular" | "thirteenth_month";
   status: "draft" | "finalized" | "paid";
   created_at: string;
   finalized_at: string | null;
@@ -78,7 +80,7 @@ export interface Adjustment {
   id: string;
   payroll_run_id: string;
   employee_id: string;
-  kind: "taxable_allowance" | "nontaxable_allowance" | "deduction";
+  kind: "taxable_allowance" | "nontaxable_allowance" | "deduction" | "prior_basic";
   label: string;
   amount: number;
 }
@@ -113,4 +115,14 @@ export interface PayslipDetails extends PayslipResult {
   nonTaxableAllowanceItems: PayItem[];
   /** Includes recurring deductions; `deductionId` links back to the loan/advance. */
   deductionItems: (PayItem & { deductionId?: string })[];
+  /** Only on 13th month payslips. */
+  thirteenth?: { basicTotal: number; priorBasic?: number; amount: number; exempt: number; taxableExcess: number };
+}
+
+export interface LeaveCredit {
+  employee_id: string;
+  year: number;
+  leave_type: string;
+  days: number;
+  note: string | null;
 }

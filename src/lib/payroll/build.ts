@@ -10,7 +10,7 @@ import type {
 } from "../types";
 import { computePayslip, type AttendanceDay } from "./compute";
 import { round2 } from "./money";
-import { weekday } from "./period";
+import { datesBetween, weekday } from "./period";
 
 export function employeeName(e: Pick<Employee, "last_name" | "first_name" | "middle_name">) {
   return `${e.last_name}, ${e.first_name}${e.middle_name ? ` ${e.middle_name.charAt(0)}.` : ""}`;
@@ -69,6 +69,13 @@ export function buildPayslip(args: {
       nightDiffHours: Number(a.night_diff_hours),
     }));
 
+  // Working days in the period when the person was not yet hired or already separated.
+  const notEmployedDays = datesBetween(run.period_start, run.period_end).filter(
+    (d) =>
+      weekday(d) !== e.rest_day &&
+      ((e.hire_date !== null && d < e.hire_date) || (e.separation_date !== null && d > e.separation_date)),
+  ).length;
+
   const adj = args.adjustments.filter((a) => a.employee_id === e.id);
   const items = (kind: Adjustment["kind"]) =>
     adj.filter((a) => a.kind === kind).map((a) => ({ label: a.label, amount: Number(a.amount) }));
@@ -92,7 +99,10 @@ export function buildPayslip(args: {
       noPagibig: e.no_pagibig,
     },
     cutoff: run.cutoff,
-    attendance,
+    attendance: attendance.filter(
+      (a) => !(e.hire_date && a.date < e.hire_date) && !(e.separation_date && a.date > e.separation_date),
+    ),
+    notEmployedDays,
     taxableAllowances: taxableAllowanceItems,
     nonTaxableAllowances: nonTaxableAllowanceItems,
     otherDeductions: deductionItems,

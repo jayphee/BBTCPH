@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/supabase/server";
-import { buildPayslip, isEmployedDuring, payPeriod, round2 } from "@/lib/payroll";
+import { buildPayslip, isEmployedDuring, payPeriod, round2, snapshot, thirteenthMonth } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>;
@@ -23,11 +23,81 @@ export async function createRun(formData: FormData) {
   redirect(`/payroll/${data.id}`);
 }
 
+export async function createThirteenthRun(formData: FormData) {
+  const supabase = await requireAdmin();
+  const year = Number(formData.get("year"));
+  const { data, error } = await supabase
+    .from("payroll_runs")
+    .insert({
+      period_start: `${year}-01-01`,
+      period_end: `${year}-12-31`,
+      pay_date: String(formData.get("pay_date") || `${year}-12-24`),
+      cutoff: 2,
+      kind: "thirteenth_month",
+    })
+    .select("id")
+    .single();
+  if (error) redirect(`/payroll?error=${encodeURIComponent(error.code === "23505" ? `13th month pay for ${year} already exists.` : error.message)}`);
+  await generate(supabase, data.id);
+  redirect(`/payroll/${data.id}`);
+}
+
+/** 13th month pay from the basic salary earned in every regular payroll of the year. */
+async function thirteenthRows(supabase: Supabase, run: PayrollRun) {
+  const [emps, runs, adj] = await Promise.all([
+    supabase.from("employees").select("*"),
+    supabase.from("payroll_runs").select("id").eq("kind", "regular")
+      .gte("period_start", run.period_start).lte("period_end", run.period_end),
+    supabase.from("adjustments").select("*").eq("payroll_run_id", run.id),
+  ]);
+  const runIds = (runs.data ?? []).map((r) => r.id);
+  const { data: slips } = runIds.length
+    ? await supabase.from("payslips").select("employee_id, details").in("payroll_run_id", runIds)
+    : { data: [] };
+  const earned = new Map<string, number>();
+  for (const s of (slips ?? []) as Pick<Payslip, "employee_id" | "details">[]) {
+    const d = s.details;
+    const basic = d.basicEarned ?? d.basicPay - d.absenceDeduction - d.lateUndertimeDeduction;
+    earned.set(s.employee_id, (earned.get(s.employee_id) ?? 0) + basic);
+  }
+  const adjustments = (adj.data ?? []) as Adjustment[];
+  const sumAdj = (e: string, kind: Adjustment["kind"]) =>
+    adjustments.filter((a) => a.employee_id === e && a.kind === kind).reduce((t, a) => t + Number(a.amount), 0);
+
+  return ((emps.data ?? []) as Employee[])
+    .filter((e) => isEmployedDuring(e, run.period_start, run.period_end))
+    .map((e) => {
+      const fromPayroll = round2(earned.get(e.id) ?? 0);
+      const priorBasic = round2(sumAdj(e.id, "prior_basic"));
+      const r = thirteenthMonth(fromPayroll + priorBasic, sumAdj(e.id, "deduction"));
+      const details = {
+        ...r,
+        thirteenth: { ...r.thirteenth, priorBasic },
+        taxableAllowanceItems: [],
+        nonTaxableAllowanceItems: [],
+        deductionItems: adjustments
+          .filter((a) => a.employee_id === e.id && a.kind === "deduction")
+          .map((a) => ({ label: a.label, amount: Number(a.amount) })),
+      };
+      return {
+        payroll_run_id: run.id,
+        employee_id: e.id,
+        employee_snapshot: snapshot(e),
+        gross_pay: details.grossPay,
+        total_deductions: details.totalDeductions,
+        net_pay: details.netPay,
+        details,
+      };
+    })
+    .filter((row) => row.details.grossPay > 0);
+}
+
 /** (Re)computes every payslip in a draft run from the current employee, attendance and deduction data. */
 async function generate(supabase: Supabase, runId: string) {
   const { data: runData } = await supabase.from("payroll_runs").select("*").eq("id", runId).single();
   const run = runData as PayrollRun;
   if (run.status !== "draft") throw new Error("Only draft payroll runs can be recomputed.");
+  if (run.kind === "thirteenth_month") return replacePayslips(supabase, runId, await thirteenthRows(supabase, run));
 
   const [emps, att, hol, ded, adj] = await Promise.all([
     supabase.from("employees").select("*"),
@@ -58,6 +128,10 @@ async function generate(supabase: Supabase, runId: string) {
     };
   });
 
+  await replacePayslips(supabase, runId, rows);
+}
+
+async function replacePayslips(supabase: Supabase, runId: string, rows: object[]) {
   const del = await supabase.from("payslips").delete().eq("payroll_run_id", runId);
   if (del.error) throw new Error(del.error.message);
   if (rows.length) {

@@ -6,6 +6,7 @@ const NAV = [
   { href: "/", label: "Dashboard" },
   { href: "/employees", label: "Employees" },
   { href: "/attendance", label: "Attendance" },
+  { href: "/leave", label: "Leave" },
   { href: "/deductions", label: "Loans & deductions" },
   { href: "/payroll", label: "Payroll" },
   { href: "/holidays", label: "Holidays" },

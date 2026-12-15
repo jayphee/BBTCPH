@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/server";
-import { formatDate, money } from "@/lib/format";
+import { formatDate, money, runTitle } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
 
 export default async function Dashboard() {
@@ -35,7 +35,7 @@ export default async function Dashboard() {
           <tbody>
             {(runs as PayrollRun[] | null)?.map((r) => (
               <tr key={r.id}>
-                <td><Link className="text-emerald-700 hover:underline" href={`/payroll/${r.id}`}>{formatDate(r.period_start)} to {formatDate(r.period_end)}</Link></td>
+                <td><Link className="text-emerald-700 hover:underline" href={`/payroll/${r.id}`}>{runTitle(r)}</Link></td>
                 <td>{formatDate(r.pay_date)}</td>
                 <td className="capitalize">{r.status}</td>
                 <td className="num">{money(netByRun.get(r.id) ?? 0)}</td>
