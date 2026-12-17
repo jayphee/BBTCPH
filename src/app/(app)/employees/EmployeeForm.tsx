@@ -69,14 +69,13 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
 
       <section className="card grid gap-3 sm:grid-cols-3">
         <h2 className="font-semibold sm:col-span-3">Employment and pay</h2>
-        {isSuper && branches.length > 1 && (
-          <div>
-            <label className="label" htmlFor="branch_id">Branch</label>
-            <select className="input" id="branch_id" name="branch_id" defaultValue={e?.branch_id ?? branchId}>
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+        <div>
+          <label className="label">Branch</label>
+          <div className="input bg-slate-50 text-slate-600">
+            {branches.find((b) => b.id === (e?.branch_id ?? branchId))?.name ?? "This branch"}
           </div>
-        )}
+          <p className="mt-0.5 text-xs text-slate-400">Set when the employee is created. It can&apos;t be changed.</p>
+        </div>
         <Field name="position" label="Position" e={e} />
         <div>
           <label className="label" htmlFor="department">Department *</label>

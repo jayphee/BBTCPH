@@ -62,9 +62,8 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   }
 
   row.updated_at = new Date().toISOString();
-  const branchId = String(formData.get("branch_id") ?? "");
-  if (branchId) row.branch_id = branchId;
-  const moved = Boolean(branchId && branch && branchId !== branch.id);
+  // An employee stays in the branch where they were created; new ones go to the branch being viewed.
+  if (!id && branch) row.branch_id = branch.id;
   const { data: saved, error } = id
     ? await supabase.from("employees").update(row).eq("id", id).select("id").single()
     : await supabase.from("employees").insert(row).select("id").single();
@@ -74,7 +73,6 @@ export async function saveEmployee(id: string | null, formData: FormData) {
     if (m.error) redirect(`/employees/${saved.id}?error=${encodeURIComponent(m.error.message)}`);
   }
   revalidatePath("/employees");
-  if (moved) redirect(`/employees?notice=${encodeURIComponent("Saved. The employee now belongs to the other branch; switch branch to see them.")}`);
   redirect(id ? `/employees/${id}?notice=Saved.` : "/employees?notice=Employee added.");
 }
 
