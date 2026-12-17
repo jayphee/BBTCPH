@@ -135,7 +135,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
               {profile.signature && <img src={profile.signature} alt="HR / Manager signature" className="max-h-16 max-w-full object-contain" />}
             </div>
             <div className="border-t border-black pt-1 font-semibold">{profile.name ?? email ?? "\u00a0"}</div>
-            <div>Verified by (HR / Manager){profile.position ? ` · ${profile.position}` : ""}</div>
+            <div>Verified by{profile.position ? ` · ${profile.position}` : ""}</div>
             <div>Date: {signedDate(new Date().toISOString())}</div>
           </div>
         </div>
