@@ -127,7 +127,7 @@ export default async function AttendanceReport({ searchParams }: PageProps<"/pri
 
       {details && report.map((r) => (
         <section key={r.e.id} className="mt-4 break-inside-auto">
-          <h2 className="mb-1 text-[11px] font-bold uppercase tracking-widest">
+          <h2 className="mb-1 break-after-avoid text-[11px] font-bold uppercase tracking-widest">
             {employeeName(r.e)} ({r.e.employee_no}) · shift {t12(r.e.shift_start)} to {t12(r.e.shift_end)}
           </h2>
           <table className="rpt w-full border-collapse text-[10px]">
