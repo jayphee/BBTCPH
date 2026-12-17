@@ -1,6 +1,8 @@
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, todayPH, WEEKDAYS } from "@/lib/format";
-import { employeeName, hoursFromTimes, weekday } from "@/lib/payroll";
+import { datesBetween, employeeName, hoursFromTimes, payPeriod, weekday } from "@/lib/payroll";
+import { missingPunches } from "@/lib/missingPunches";
+import Link from "next/link";
 import { LEAVE_TYPES } from "@/lib/leave";
 import type { AttendanceRow, Employee, Holiday } from "@/lib/types";
 import { saveAttendance } from "./actions";
@@ -36,12 +38,81 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
   const holiday = hol as Holiday | null;
   const wd = weekday(date);
 
+  // Needs attention: forgotten punches (these block payroll) and working days with nothing recorded,
+  // from the start of the previous pay period up to yesterday.
+  const today = todayPH();
+  const [ty, tm, td] = today.split("-").map(Number);
+  const prev = td <= 15 ? payPeriod(tm === 1 ? ty - 1 : ty, tm === 1 ? 12 : tm - 1, 2) : payPeriod(ty, tm, 1);
+  const yesterday = shiftDate(today, -1);
+  const since = shiftDate(today, -120);
+  const [missing, { data: recent }, { data: recentHol }, { data: allActive }] = await Promise.all([
+    missingPunches(supabase, since, today),
+    supabase.from("attendance").select("employee_id, date").gte("date", prev.start).lte("date", yesterday),
+    supabase.from("holidays").select("date").gte("date", prev.start).lte("date", yesterday),
+    supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date").eq("status", "active"),
+  ]);
+  const recorded = new Set((recent ?? []).map((r) => `${r.employee_id}|${r.date}`));
+  const holidayDates = new Set((recentHol ?? []).map((h) => h.date));
+  const noRecord = (yesterday >= prev.start ? datesBetween(prev.start, yesterday) : [])
+    .filter((d) => !holidayDates.has(d))
+    .map((d) => ({
+      date: d,
+      names: ((allActive ?? []) as Employee[])
+        .filter((e) => weekday(d) !== e.rest_day && (!e.hire_date || e.hire_date <= d) && (!e.separation_date || e.separation_date >= d))
+        .filter((e) => !recorded.has(`${e.id}|${d}`))
+        .map((e) => employeeName(e)),
+    }))
+    .filter((x) => x.names.length)
+    .reverse();
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="h1">Attendance</h1>
         <a className="btn" href="/attendance/upload">Upload fingerprint file</a>
       </div>
+      <section className={`card space-y-3 ${missing.length ? "border-red-300" : ""}`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="h2">Needs attention</h2>
+          <span className="text-xs text-slate-500">Checked from {formatDate(prev.start)} (previous pay period) to yesterday</span>
+        </div>
+        {!missing.length && !noRecord.length && <p className="text-sm text-green-700">All caught up. Nothing is missing.</p>}
+        {missing.length > 0 && (
+          <div>
+            <p className="text-sm font-medium text-red-800">
+              Missing time in or time out ({missing.length}). <span className="font-normal">Payroll can&apos;t be generated for these periods until they&apos;re fixed.</span>
+            </p>
+            <ul className="mt-1 divide-y divide-slate-100 text-sm">
+              {missing.map((m) => (
+                <li key={`${m.employee_id}|${m.date}`} className={`flex flex-wrap items-center gap-2 py-1.5 ${m.date === date ? "bg-amber-50" : ""}`}>
+                  <span className="w-28 font-medium">{formatDate(m.date)}</span>
+                  <span className="min-w-40">{m.name}</span>
+                  <span className="badge bg-red-100 text-red-800">No {m.missing}</span>
+                  <Link className="link ml-auto" href={`/attendance?date=${m.date}`}>{m.date === date ? "Fix below" : "Fix"}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {noRecord.length > 0 && (
+          <details open={!missing.length}>
+            <summary className="cursor-pointer text-sm font-medium text-amber-800">
+              Working days with no attendance recorded ({noRecord.reduce((t, x) => t + x.names.length, 0)}).{" "}
+              <span className="font-normal text-slate-600">Not blocking, but these days are unpaid unless you record them (present, absent or leave).</span>
+            </summary>
+            <ul className="mt-1 divide-y divide-slate-100 text-sm">
+              {noRecord.map((x) => (
+                <li key={x.date} className={`flex flex-wrap items-center gap-2 py-1.5 ${x.date === date ? "bg-amber-50" : ""}`}>
+                  <span className="w-28 font-medium">{formatDate(x.date)}</span>
+                  <span className="flex-1 text-slate-700">{x.names.join(" · ")}</span>
+                  <Link className="link" href={`/attendance?date=${x.date}`}>Open day</Link>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
+
       <p className="text-sm text-slate-600">
         Enter each person&apos;s time in and time out. Hours, late, overtime (in 15-minute blocks) and night
         differential are computed from their shift. Arriving before the shift starts is not counted.
