@@ -101,6 +101,26 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </div>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
+          <h2 className="h2 sm:col-span-4">Day rate and overtime</h2>
+          <div>
+            <label className="label" htmlFor="ot_rate_per_hour">Overtime pay rate per hour (₱)</label>
+            <input className="input" id="ot_rate_per_hour" name="ot_rate_per_hour" type="number" step="0.01" min={0}
+              defaultValue={settings?.ot_rate_per_hour ?? 75} disabled={ro} required />
+            {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Standard: ₱75 (₱480 ÷ 8 hours × 125%)</p>}
+          </div>
+          <div>
+            <label className="label" htmlFor="minimum_wage">Regional daily minimum wage (₱)</label>
+            <input className="input" id="minimum_wage" name="minimum_wage" type="number" step="0.01" min={0}
+              defaultValue={settings?.minimum_wage ?? 480} disabled={ro} required />
+            {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Bicol (Region V): ₱480 from Dec 1, 2026</p>}
+          </div>
+          <p className="text-sm text-slate-600 sm:col-span-2 sm:self-center">
+            Employees whose day rate is at or below the minimum wage are minimum wage earners: no withholding tax on
+            their basic pay, overtime and holiday pay. SSS, PhilHealth and Pag-IBIG are still deducted at the usual rates.
+            Overtime is paid only after a super admin approves it on the Payroll page.
+          </p>
+        </section>
+        <section className="card grid gap-3 sm:grid-cols-4">
           <h2 className="h2 sm:col-span-4">13th month pay</h2>
           <div>
             <label className="label" htmlFor="thirteenth_month_month">Release month</label>

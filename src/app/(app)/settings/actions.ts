@@ -20,6 +20,10 @@ export async function saveRates(formData: FormData) {
   const cutoff = Number(formData.get("thirteenth_month_cutoff"));
   if (month >= 1 && month <= 12) row.thirteenth_month_month = month;
   if (cutoff === 1 || cutoff === 2) row.thirteenth_month_cutoff = cutoff;
+  const ot = Number(formData.get("ot_rate_per_hour"));
+  if (Number.isFinite(ot) && ot >= 0) row.ot_rate_per_hour = ot;
+  const minWage = Number(formData.get("minimum_wage"));
+  if (Number.isFinite(minWage) && minWage > 0) row.minimum_wage = minWage;
   const idle = Math.round(Number(formData.get("idle_logout_minutes")));
   if (idle >= 1 && idle <= 480) row.idle_logout_minutes = idle;
   const { error } = await supabase.from("app_settings").update(row).eq("id", true);

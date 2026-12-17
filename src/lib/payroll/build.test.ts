@@ -4,7 +4,7 @@ import type { Deduction, Employee } from "../types";
 
 const emp = {
   id: "e1", employee_no: "001", last_name: "Cruz", first_name: "Juan", middle_name: "Santos",
-  status: "active", monthly_rate: 26_100, days_per_year: 261, rest_day: 0,
+  status: "active", daily_rate: 800, days_per_year: 313, rest_day: 0,
   tax_exempt: false, no_sss: false, no_philhealth: false, no_pagibig: false,
   hire_date: "2020-01-01", separation_date: null,
 } as unknown as Employee;
@@ -45,30 +45,58 @@ describe("buildPayslip", () => {
       adjustments: [],
     });
     expect(snapshot.name).toBe("Cruz, Juan S.");
-    expect(details.holidayRestDayPremium).toBe(1_200 + 1_560);
+    // Day rate 800 = 100/hour. Worked regular holiday: +100% premium (800); worked rest day: +30% (240).
+    expect(details.basicPay).toBe(1_600);
+    expect(details.holidayRestDayPremium).toBe(800 + 240);
     expect(details.absenceDeduction).toBe(0);
     expect(details.deductionItems).toEqual([{ label: "Cash Advance", amount: 1_000, deductionId: "d1" }]);
   });
 });
 
-describe("proration", () => {
-  it("deducts working days before the hire date and scales contributions", () => {
-    const { details } = buildPayslip({
-      employee: { ...emp, hire_date: "2027-01-11" }, // Monday; Jan 1-10 has 8 non-Sunday days
-      run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
-      holidays: [], attendance: [], deductions: [], adjustments: [],
+describe("mid-period hire", () => {
+  it("pays only days worked from the hire date", () => {
+    const row = (date: string) => ({
+      employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null,
     });
-    expect(details.notEmployedDays).toBe(8);
-    expect(details.notEmployedDeduction).toBe(9_600);
-    expect(details.basicEarned).toBe(3_450);
-    // base = 26,100 x 3,450/13,050 = 6,900 -> MSC 7,000 -> 350 / 2
-    expect(details.sss.employee).toBe(175);
+    const { details } = buildPayslip({
+      employee: { ...emp, hire_date: "2027-01-11" },
+      run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      holidays: [], attendance: [row("2027-01-08"), row("2027-01-11"), row("2027-01-12")], deductions: [], adjustments: [],
+    });
+    expect(details.basicPay).toBe(1_600);
+  });
+});
+
+describe("overtime approval and minimum wage earners", () => {
+  const row = (date: string, time_in: string, time_out: string) => ({
+    employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+  });
+  const base = {
+    run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 as const },
+    holidays: [], deductions: [], adjustments: [],
+    attendance: [row("2027-01-04", "08:00:00", "19:00:00")],
+  };
+  const mwe = { ...emp, daily_rate: 480, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
+  it("pays only approved overtime, at the approved rate", () => {
+    expect(buildPayslip({ ...base, employee: mwe, overtime: [] }).details.overtimePay).toBe(0);
+    const d = buildPayslip({ ...base, employee: mwe, overtime: [{ employee_id: "e1", hours: 2, rate: 75 }] }).details;
+    expect(d.overtimeHours).toBe(2);
+    expect(d.overtimePay).toBe(150);
+  });
+  it("does not withhold tax on a minimum wage earner's wage and overtime", () => {
+    const d = buildPayslip({ ...base, employee: { ...mwe, daily_rate: 480 }, minimumWage: 480,
+      overtime: [{ employee_id: "e1", hours: 40, rate: 75 }] }).details;
+    expect(d.taxableIncome).toBe(0);
+    expect(d.withholdingTax).toBe(0);
+    expect(d.sss.employee).toBeGreaterThan(0); // contributions still apply
   });
 });
 
 describe("hourly employee with time in / time out", () => {
   it("computes hours from the times and pays unrecorded regular holidays", () => {
-    const hourlyEmp = { ...emp, pay_basis: "hourly", hourly_rate: 100, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
+    const hourlyEmp = { ...emp, daily_rate: 800, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
     const row = (date: string, time_in: string, time_out: string) => ({
       employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
       overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,

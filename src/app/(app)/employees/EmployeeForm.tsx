@@ -93,14 +93,11 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         <Field name="hire_date" label="Hire date" e={e} type="date" />
         <Field name="separation_date" label="Separation date" e={e} type="date" />
         <div>
-          <label className="label" htmlFor="pay_basis">Pay basis</label>
-          <select className="input" id="pay_basis" name="pay_basis" defaultValue={e?.pay_basis ?? "hourly"}>
-            <option value="hourly">Hourly (paid for hours worked)</option>
-            <option value="monthly">Monthly (fixed salary)</option>
-          </select>
+          <label className="label" htmlFor="daily_rate">Day rate (₱) *</label>
+          <input className="input" id="daily_rate" name="daily_rate" type="number" step="0.01" min={0} required
+            defaultValue={e?.daily_rate ?? 480} />
+          <p className="mt-0.5 text-xs text-slate-400">Standard: ₱480 (Bicol minimum wage). Paid per hour worked: day rate ÷ 8.</p>
         </div>
-        <Field name="hourly_rate" label="Hourly rate (₱), if hourly" e={e} type="number" step="0.01" />
-        <Field name="monthly_rate" label="Monthly rate (₱), if monthly" e={e} type="number" step="0.01" />
         <div>
           <label className="label" htmlFor="shift_start">Shift start</label>
           <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "08:00"} />
@@ -110,14 +107,6 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
           <input className="input" id="shift_end" name="shift_end" type="time" defaultValue={e?.shift_end?.slice(0, 5) ?? "17:00"} />
         </div>
         <Field name="break_minutes" label="Unpaid break (minutes)" e={e} type="number" />
-        <div>
-          <label className="label" htmlFor="days_per_year">Work days per year (monthly only, for daily rate)</label>
-          <select className="input" id="days_per_year" name="days_per_year" defaultValue={e?.days_per_year ?? 313}>
-            <option value={313}>313 (6 days a week)</option>
-            <option value={261}>261 (5 days a week)</option>
-            <option value={365}>365 (paid every day, incl. rest days)</option>
-          </select>
-        </div>
         <div>
           <label className="label" htmlFor="rest_day">Rest day</label>
           <select className="input" id="rest_day" name="rest_day" defaultValue={e?.rest_day ?? 0}>

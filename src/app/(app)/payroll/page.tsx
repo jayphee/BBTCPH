@@ -1,19 +1,33 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/supabase/server";
+import { currentAdmin } from "@/lib/supabase/server";
+import { employeeName } from "@/lib/payroll";
+import { syncOvertime, type OvertimeRequest } from "@/lib/overtime";
+import LockNote from "@/components/LockNote";
 import { formatDate, runTitle, todayPH } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
-import { createRun } from "./actions";
+import { approveAllOvertime, createRun, reopenOvertime, reviewOvertime } from "./actions";
 import StatusBadge from "@/components/StatusBadge";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
-  const { error, notice } = await searchParams;
-  const supabase = await requireAdmin();
-  const [{ data }, { data: settings }] = await Promise.all([
+  const { error, notice, otwarn, year: wy, month: wm, cutoff: wc } = await searchParams;
+  const { supabase, isSuper } = await currentAdmin();
+  const today = todayPH();
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - 62 * 86_400_000).toISOString().slice(0, 10);
+  await syncOvertime(supabase, since, today);
+  const [{ data }, { data: settings }, { data: otData }, { data: empData }] = await Promise.all([
     supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }),
-    supabase.from("app_settings").select("thirteenth_month_month, thirteenth_month_cutoff").maybeSingle(),
+    supabase.from("app_settings").select("thirteenth_month_month, thirteenth_month_cutoff, ot_rate_per_hour").maybeSingle(),
+    supabase.from("overtime_requests").select("*").gte("date", since).order("date", { ascending: false }),
+    supabase.from("employees").select("id, last_name, first_name, middle_name"),
   ]);
+  const otRate = Number(settings?.ot_rate_per_hour ?? 75);
+  const ots = (otData ?? []) as OvertimeRequest[];
+  const pendingOt = ots.filter((o) => o.status === "pending");
+  const reviewedOt = ots.filter((o) => o.status !== "pending").slice(0, 15);
+  const nameOf = new Map((empData ?? []).map((e) => [e.id, employeeName(e)]));
+  const t12 = (t: string | null) => (t ? t.slice(0, 5) : "—");
   const s13 = { month: Number(settings?.thirteenth_month_month ?? 12), cutoff: Number(settings?.thirteenth_month_cutoff ?? 1) };
   const [y, m, d] = todayPH().split("-").map(Number);
 
@@ -22,9 +36,22 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       <h1 className="h1">Payroll</h1>
       {error && <p className="error">{String(error)}</p>}
       {notice && <p className="notice">{String(notice)}</p>}
+      {otwarn && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          <b>{String(otwarn)} overtime entr{otwarn === "1" ? "y is" : "ies are"} still waiting for approval in this pay period.</b>{" "}
+          Unapproved overtime is not paid. {isSuper ? "Review it below first," : "Ask the super admin to review it first,"} or generate anyway
+          (you can recompute the draft after approving).
+          <form action={createRun} className="mt-2 flex gap-2">
+            <input type="hidden" name="year" value={String(wy)} /><input type="hidden" name="month" value={String(wm)} />
+            <input type="hidden" name="cutoff" value={String(wc)} /><input type="hidden" name="ignore_ot" value="1" />
+            <button className="btn-secondary">Generate anyway</button>
+            <a className="btn" href="#overtime">Review overtime</a>
+          </form>
+        </div>
+      )}
       <form action={createRun} className="card flex flex-wrap items-end gap-3">
         <div><label className="label">Month</label>
-          <select className="input" name="month" defaultValue={m}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>
+          <select className="input" name="month" defaultValue={Number(wm) || m}>{MONTHS.map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>
         </div>
         <div><label className="label">Year</label><input className="input w-24" type="number" name="year" defaultValue={y} /></div>
         <div><label className="label">Payday</label>
@@ -40,6 +67,70 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
         for employees marked eligible. It is prorated: basic pay earned this year ÷ 12. Change the payday in{" "}
         <Link className="link" href="/settings">Settings</Link>.
       </p>
+      <section id="overtime" className="card space-y-3 overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="h2">Overtime approval ({pendingOt.length} pending)</h2>
+            <p className="text-sm text-slate-600">
+              Found from time out past the shift end, in 15-minute blocks. Only approved overtime is paid, at ₱{otRate.toFixed(2)}/hour
+              (change in <Link className="link" href="/settings">Settings</Link>) or the rate set here.
+            </p>
+          </div>
+          {isSuper && pendingOt.length > 1 && (
+            <form action={approveAllOvertime}><button className="btn-secondary" data-sound="approve">Approve all at standard rate</button></form>
+          )}
+        </div>
+        {!isSuper && <LockNote text="Only a super admin can approve overtime. You can see what's waiting." />}
+        <table className="table">
+          <thead><tr><th>Date</th><th>Employee</th><th>Time in</th><th>Time out</th><th className="num">OT hours</th><th>Rate / hour</th><th className="num">Amount</th><th /></tr></thead>
+          <tbody>
+            {pendingOt.map((o) => (
+              <tr key={o.id}>
+                <td className="whitespace-nowrap">{formatDate(o.date)}</td>
+                <td>{nameOf.get(o.employee_id) ?? "—"}</td>
+                <td>{t12(o.time_in)}</td><td>{t12(o.time_out)}</td>
+                <td className="num font-medium">{Number(o.hours)}</td>
+                <td colSpan={3}>
+                  {isSuper ? (
+                    <form action={reviewOvertime.bind(null, o.id, true)} className="flex flex-wrap items-center gap-2">
+                      <span className="text-slate-400">₱</span>
+                      <input className="input w-24 py-1" name="rate" type="number" step="0.01" min="0" placeholder={otRate.toFixed(2)} aria-label="Rate per hour" />
+                      <span className="text-xs text-slate-500">≈ ₱{(Number(o.hours) * otRate).toFixed(2)} at standard</span>
+                      <button className="btn py-1" data-sound="approve">Approve</button>
+                      <button className="btn-secondary py-1" formAction={reviewOvertime.bind(null, o.id, false)}>Reject</button>
+                    </form>
+                  ) : <span className="badge bg-amber-100 text-amber-800">Waiting for super admin</span>}
+                </td>
+              </tr>
+            ))}
+            {!pendingOt.length && <tr><td colSpan={8} className="text-slate-500">No overtime waiting for approval.</td></tr>}
+          </tbody>
+        </table>
+        {reviewedOt.length > 0 && (
+          <details>
+            <summary className="link cursor-pointer text-sm">Recently reviewed ({reviewedOt.length})</summary>
+            <table className="table mt-2">
+              <tbody>
+                {reviewedOt.map((o) => {
+                  const rate = o.rate_per_hour == null ? otRate : Number(o.rate_per_hour);
+                  return (
+                    <tr key={o.id}>
+                      <td className="whitespace-nowrap">{formatDate(o.date)}</td>
+                      <td>{nameOf.get(o.employee_id) ?? "—"}</td>
+                      <td className="num">{Number(o.hours)} hrs</td>
+                      <td>{o.status === "approved" ? `₱${rate.toFixed(2)}/hr${o.rate_per_hour != null ? " (custom)" : ""} = ₱${(rate * Number(o.hours)).toFixed(2)}` : ""}</td>
+                      <td><span className={`badge ${o.status === "approved" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{o.status === "approved" ? "Approved" : "Rejected"}</span></td>
+                      <td className="text-xs text-slate-500">{o.reviewed_by}</td>
+                      <td>{isSuper && <form action={reopenOvertime.bind(null, o.id)}><button className="link text-xs">Undo</button></form>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </details>
+        )}
+      </section>
+
       <div className="card overflow-x-auto p-0">
         <table className="table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Status</th></tr></thead>

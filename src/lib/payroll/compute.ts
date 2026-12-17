@@ -33,8 +33,13 @@ export interface EmployeePayInfo {
    * 313 = 6-day week, 261 = 5-day week, 365 = paid every day including rest days.
    */
   daysPerYear: number;
-  /** Minimum wage earners and other exempt employees. */
+  /** Exempt from withholding tax altogether. */
   taxExempt?: boolean;
+  /**
+   * Minimum wage earner (NIRC Sec. 24(A) as amended by RA 9504 / TRAIN): the minimum wage and its holiday pay,
+   * overtime, night differential and hazard pay are tax-free; other taxable pay (e.g. taxable allowances) is still taxed.
+   */
+  minimumWageEarner?: boolean;
   noSss?: boolean;
   noPhilhealth?: boolean;
   noPagibig?: boolean;
@@ -57,6 +62,11 @@ export interface PayslipInput {
   notEmployedDays?: number;
   taxableAllowances?: PayItem[];
   nonTaxableAllowances?: PayItem[];
+  /**
+   * Approved overtime with its pay rate per hour. When given, it replaces the overtime worked out from time in/out,
+   * so only overtime a super admin approved is paid.
+   */
+  overtime?: { hours: number; rate: number }[];
   /** Loans, cash advances and other deductions taken this period. */
   otherDeductions?: PayItem[];
   /** Contribution rates from Settings; the standard rates when left out. */
@@ -158,7 +168,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
       hourlyBasic += hours * hourly;
       premium += (mult.work - 1) * hourly * hours;
       lateUndertimeMinutes += (day.lateMinutes ?? 0) + (day.undertimeMinutes ?? 0);
-      const ot = day.overtimeHours ?? 0;
+      const ot = input.overtime ? 0 : (day.overtimeHours ?? 0);
       otHours += ot;
       otPay += ot * hourly * mult.ot;
       const nd = day.nightDiffHours ?? 0;
@@ -183,13 +193,18 @@ export function computePayslip(input: PayslipInput): PayslipResult {
 
     lateUndertimeMinutes += (day.lateMinutes ?? 0) + (day.undertimeMinutes ?? 0);
 
-    const ot = day.overtimeHours ?? 0;
+    const ot = input.overtime ? 0 : (day.overtimeHours ?? 0);
     otHours += ot;
     otPay += ot * hourly * mult.ot;
 
     const nd = day.nightDiffHours ?? 0;
     ndHours += nd;
     ndPay += nd * hourly * mult.work * NIGHT_DIFF_RATE;
+  }
+
+  for (const o of input.overtime ?? []) {
+    otHours += o.hours;
+    otPay += o.hours * o.rate;
   }
 
   const basicPay = isHourly ? round2(hourlyBasic) : cutoffShare(monthly, cutoff);
@@ -244,7 +259,9 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   };
 
   const employeeContributions = round2(sssShare.employee + phShare.employee + piShare.employee);
-  const taxableIncome = Math.max(0, round2(grossPay - nonTaxableAllowances - employeeContributions));
+  const taxableIncome = emp.minimumWageEarner
+    ? Math.max(0, round2(taxableAllowances))
+    : Math.max(0, round2(grossPay - nonTaxableAllowances - employeeContributions));
   const withholdingTax = emp.taxExempt ? 0 : withholdingTaxSemiMonthly(taxableIncome);
   const otherDeductions = sum(input.otherDeductions);
   const totalDeductions = round2(employeeContributions + withholdingTax + otherDeductions);

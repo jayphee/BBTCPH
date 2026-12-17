@@ -28,10 +28,19 @@ export function snapshot(e: Employee): EmployeeSnapshot {
     philhealth_no: e.philhealth_no,
     pagibig_no: e.pagibig_no,
     tin: e.tin,
-    monthly_rate: Number(e.monthly_rate),
-    pay_basis: e.pay_basis,
-    hourly_rate: Number(e.hourly_rate),
+    monthly_rate: 0,
+    pay_basis: "hourly",
+    hourly_rate: round2(dayRate(e) / 8),
+    daily_rate: dayRate(e),
   };
+}
+
+/** The employee's day rate (older records fall back to their hourly or monthly rate). */
+export function dayRate(e: Pick<Employee, "daily_rate" | "hourly_rate" | "monthly_rate" | "days_per_year" | "pay_basis">) {
+  if (Number(e.daily_rate) > 0) return Number(e.daily_rate);
+  if (e.pay_basis === "hourly" && Number(e.hourly_rate) > 0) return round2(Number(e.hourly_rate) * 8);
+  if (Number(e.monthly_rate) > 0) return round2((Number(e.monthly_rate) * 12) / (e.days_per_year || 313));
+  return 480;
 }
 
 /** Employees who were employed at any point during the period. */
@@ -56,6 +65,10 @@ export function buildPayslip(args: {
   deductions: Deduction[];
   adjustments: Adjustment[];
   rates?: StatutoryRates;
+  /** Approved overtime for this period (all employees); only these hours are paid. */
+  overtime?: { employee_id: string; hours: number; rate: number }[];
+  /** Regional daily minimum wage; employees at or below it are minimum wage earners for tax. */
+  minimumWage?: number;
   /** Extra earnings added by the system, e.g. 13th month pay. */
   extra?: { taxable?: { label: string; amount: number }[]; nonTaxable?: { label: string; amount: number }[] };
 }): { details: PayslipDetails; snapshot: EmployeeSnapshot } {
@@ -116,11 +129,13 @@ export function buildPayslip(args: {
 
   const result = computePayslip({
     employee: {
-      payBasis: e.pay_basis ?? "monthly",
-      hourlyRate: Number(e.hourly_rate ?? 0),
-      monthlyRate: Number(e.monthly_rate),
+      // Everyone is paid a day rate: 8 paid hours a day, so the hourly rate is the day rate / 8.
+      payBasis: "hourly",
+      hourlyRate: dayRate(e) / 8,
+      monthlyRate: 0,
       daysPerYear: e.days_per_year,
       taxExempt: e.tax_exempt,
+      minimumWageEarner: dayRate(e) <= (args.minimumWage ?? 480),
       noSss: e.no_sss,
       noPhilhealth: e.no_philhealth,
       noPagibig: e.no_pagibig,
@@ -134,6 +149,7 @@ export function buildPayslip(args: {
     nonTaxableAllowances: nonTaxableAllowanceItems,
     otherDeductions: deductionItems,
     rates: args.rates,
+    overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, rate: o.rate })) : undefined,
   });
 
   return {

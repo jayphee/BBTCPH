@@ -4,6 +4,7 @@ import { formatDate, money, runTitle, todayPH, WEEKDAYS } from "@/lib/format";
 import { employeeName, payPeriod, round2, weekday } from "@/lib/payroll";
 import type { AttendanceRow, Deduction, Employee, EmployeeLog, Holiday, PayrollRun, Payslip } from "@/lib/types";
 import StatusBadge from "@/components/StatusBadge";
+import { syncOvertime } from "@/lib/overtime";
 
 export default async function Dashboard() {
   const { supabase, isSuper, email, branch } = await currentAdmin();
@@ -24,6 +25,9 @@ export default async function Dashboard() {
     supabase.from("attendance_uploads").select("uploaded_at, uploaded_by, added").order("uploaded_at", { ascending: false }).limit(1),
     supabase.from("memos").select("status").in("status", ["pending", "approved", "printed"]),
   ]);
+  const otSince = new Date(Date.parse(today) - 62 * 86400000).toISOString().slice(0, 10);
+  await syncOvertime(supabase, otSince, today);
+  const { count: pendingOt } = await supabase.from("overtime_requests").select("id", { count: "exact", head: true }).eq("status", "pending");
   const lastUpload = (ups.data ?? [])[0] as { uploaded_at: string; uploaded_by: string; added: number } | undefined;
   const uploadDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
   const uploadedToday = Boolean(lastUpload && uploadDay(lastUpload.uploaded_at) === today);
@@ -77,6 +81,7 @@ export default async function Dashboard() {
 
   const todo: { text: string; href: string; cta: string }[] = [];
   if (!uploadedToday) todo.push({ text: `Today's fingerprint attendance not uploaded yet (last upload: ${lastUploadText})`, href: "/attendance/upload", cta: "Upload" });
+  if (pendingOt) todo.push({ text: isSuper ? `${pendingOt} overtime entr${pendingOt === 1 ? "y" : "ies"} waiting for your approval` : `${pendingOt} overtime entr${pendingOt === 1 ? "y" : "ies"} waiting for the super admin`, href: "/payroll#overtime", cta: isSuper ? "Review" : "View" });
   if (isSuper && memoCount("pending")) todo.push({ text: `${memoCount("pending")} memo(s) waiting for your approval`, href: "/memos?status=pending", cta: "Review" });
   if (memoCount("approved")) todo.push({ text: `${memoCount("approved")} approved memo(s) waiting to be printed`, href: "/memos?status=approved", cta: "Print" });
   if (memoCount("printed")) todo.push({ text: `${memoCount("printed")} printed memo(s) waiting for the employee's signature`, href: "/memos?status=printed", cta: "Open" });

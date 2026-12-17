@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { currentAdmin, requireAdmin, requireSuperAdmin } from "@/lib/supabase/server";
 import { buildPayslip, isEmployedDuring, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth, thirteenthMonthItems } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
+import { syncOvertime } from "@/lib/overtime";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>;
 
@@ -13,6 +14,13 @@ export async function createRun(formData: FormData) {
   const month = Number(formData.get("month"));
   const cutoff = Number(formData.get("cutoff")) as 1 | 2;
   const p = payPeriod(year, month, cutoff);
+  // Overtime is only paid once a super admin approves it: warn before generating while some is still pending.
+  await syncOvertime(supabase, p.start, p.end);
+  const { count: pendingOt } = await supabase.from("overtime_requests").select("id", { count: "exact", head: true })
+    .eq("status", "pending").gte("date", p.start).lte("date", p.end);
+  if (pendingOt && formData.get("ignore_ot") !== "1") {
+    redirect(`/payroll?otwarn=${pendingOt}&year=${year}&month=${month}&cutoff=${cutoff}#overtime`);
+  }
   const { data, error } = await supabase
     .from("payroll_runs")
     .insert({ period_start: p.start, period_end: p.end, pay_date: p.payDate, cutoff })
@@ -116,15 +124,22 @@ async function generate(supabase: Supabase, runId: string) {
   if (run.status !== "draft") throw new Error("Only draft payroll runs can be recomputed.");
   if (run.kind === "thirteenth_month") return replacePayslips(supabase, runId, await thirteenthRows(supabase, run));
 
-  const [emps, att, hol, ded, adj, settings] = await Promise.all([
+  const [emps, att, hol, ded, adj, settings, ot] = await Promise.all([
     supabase.from("employees").select("*"),
     supabase.from("attendance").select("*").gte("date", run.period_start).lte("date", run.period_end),
     supabase.from("holidays").select("*").gte("date", run.period_start).lte("date", run.period_end),
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("adjustments").select("*").eq("payroll_run_id", runId),
     supabase.from("app_settings").select("*").maybeSingle(),
+    supabase.from("overtime_requests").select("employee_id, hours, rate_per_hour").eq("status", "approved")
+      .gte("date", run.period_start).lte("date", run.period_end),
   ]);
   const rates = ratesFromSettings(settings.data);
+  const otRate = Number(settings.data?.ot_rate_per_hour ?? 75);
+  const overtime = (ot.data ?? []).map((o) => ({
+    employee_id: o.employee_id, hours: Number(o.hours), rate: o.rate_per_hour == null ? otRate : Number(o.rate_per_hour),
+  }));
+  const minimumWage = Number(settings.data?.minimum_wage ?? 480);
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
   const adjustments = (adj.data ?? []) as Adjustment[];
 
@@ -144,6 +159,8 @@ async function generate(supabase: Supabase, runId: string) {
       deductions: (ded.data ?? []) as Deduction[],
       adjustments,
       rates,
+      overtime,
+      minimumWage,
     };
     let { details, snapshot } = buildPayslip(args);
     if (is13thPayday && employee.thirteenth_month_eligible !== false) {
@@ -321,4 +338,35 @@ export async function deleteRun(runId: string) {
   });
   revalidatePath("/payroll");
   redirect(`/payroll?notice=${encodeURIComponent("Payroll deleted.")}`);
+}
+
+/** Super admin: approve or reject one overtime entry, optionally with its own rate per hour. */
+export async function reviewOvertime(id: string, approve: boolean, formData: FormData) {
+  const { supabase, email } = await requireSuperAdmin();
+  const raw = String(formData.get("rate") ?? "").trim();
+  const rate = raw === "" ? null : Number(raw);
+  if (rate !== null && !(rate >= 0)) redirect(`/payroll?error=${encodeURIComponent("Enter a valid rate per hour.")}#overtime`);
+  const { error } = await supabase.from("overtime_requests").update({
+    status: approve ? "approved" : "rejected", rate_per_hour: approve ? rate : null,
+    reviewed_by: email, reviewed_at: new Date().toISOString(),
+  }).eq("id", id);
+  revalidatePath("/payroll");
+  redirect(`/payroll?${error ? `error=${encodeURIComponent(error.message)}` : `notice=${approve ? "Overtime approved." : "Overtime rejected."}`}#overtime`);
+}
+
+/** Super admin: approve every pending overtime entry at the standard rate. */
+export async function approveAllOvertime() {
+  const { supabase, email } = await requireSuperAdmin();
+  const { error } = await supabase.from("overtime_requests")
+    .update({ status: "approved", reviewed_by: email, reviewed_at: new Date().toISOString() }).eq("status", "pending");
+  revalidatePath("/payroll");
+  redirect(`/payroll?${error ? `error=${encodeURIComponent(error.message)}` : "notice=All pending overtime approved."}#overtime`);
+}
+
+/** Super admin: send a reviewed overtime entry back to pending. */
+export async function reopenOvertime(id: string) {
+  const { supabase } = await requireSuperAdmin();
+  await supabase.from("overtime_requests").update({ status: "pending", rate_per_hour: null, reviewed_by: null, reviewed_at: null }).eq("id", id);
+  revalidatePath("/payroll");
+  redirect("/payroll#overtime");
 }

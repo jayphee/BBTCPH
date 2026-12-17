@@ -93,7 +93,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
           <h1 className="h1">{employeeName(e)}</h1>
           <p className="text-sm text-slate-600">
             {e.employee_no} · {e.position ?? "No position"}{e.department ? `, ${e.department}` : ""} ·{" "}
-            {e.pay_basis === "hourly" ? `${money(e.hourly_rate)}/hour` : `${money(e.monthly_rate)}/month`} · hired {formatDate(e.hire_date) || "—"}
+            {`${money(e.daily_rate)}/day`} · hired {formatDate(e.hire_date) || "—"}
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
           </p>
         </div>

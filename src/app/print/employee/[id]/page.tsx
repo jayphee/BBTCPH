@@ -84,7 +84,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
           <Field label="Department" value={e.department} />
           <Field label="Date hired" value={formatDate(e.hire_date)} />
           <Field label="Date separated" value={formatDate(e.separation_date)} />
-          <Field label="Pay basis" value={e.pay_basis === "hourly" ? `Hourly · ₱${money(e.hourly_rate)} per hour` : `Monthly · ₱${money(e.monthly_rate)}`} />
+          <Field label="Day rate" value={`₱${money(e.daily_rate)} per day`} />
           <Field label="Schedule" value={`${t12(e.shift_start)} to ${t12(e.shift_end)} · rest day ${WEEKDAYS[e.rest_day]}`} />
         </Section>
 

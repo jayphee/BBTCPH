@@ -47,7 +47,7 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
                 <td>{e.employee_no}</td>
                 <td><Link href={`/employees/${e.id}`} className="link">{employeeName(e)}</Link></td>
                 <td>{e.position}</td>
-                <td className="num">{e.pay_basis === "hourly" ? `${money(e.hourly_rate)}/hr` : `${money(e.monthly_rate)}/mo`}</td>
+                <td className="num">{`${money(e.daily_rate)}/day`}</td>
                 <td>{e.sss_no}</td><td>{e.philhealth_no}</td><td>{e.pagibig_no}</td><td>{e.tin}</td>
               </tr>
             ))}

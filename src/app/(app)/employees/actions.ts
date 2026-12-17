@@ -21,14 +21,15 @@ export async function saveEmployee(id: string | null, formData: FormData) {
     row[k] = v === "" ? null : v;
   }
   for (const k of BOOL) row[k] = formData.get(k) === "on";
-  row.pay_basis = formData.get("pay_basis") === "monthly" ? "monthly" : "hourly";
-  row.hourly_rate = Number(formData.get("hourly_rate") || 0);
-  row.monthly_rate = Number(formData.get("monthly_rate") || 0);
+  // Everyone is paid by day rate (hours worked x day rate / 8).
+  const daily = Number(formData.get("daily_rate") || 480);
+  row.daily_rate = Number.isFinite(daily) && daily > 0 ? Math.round(daily * 100) / 100 : 480;
+  row.pay_basis = "hourly";
+  row.hourly_rate = Math.round((row.daily_rate as number) / 8 * 10000) / 10000;
   row.shift_start = String(formData.get("shift_start") || "08:00");
   row.shift_end = String(formData.get("shift_end") || "17:00");
   const brk = String(formData.get("break_minutes") ?? "").trim();
   row.break_minutes = brk === "" ? 60 : Number(brk);
-  row.days_per_year = Number(formData.get("days_per_year"));
   row.rest_day = Number(formData.get("rest_day"));
   row.status ??= "active";
   const media = { photo: String(formData.get("photo") ?? "") || null, signature: String(formData.get("signature") ?? "") || null };

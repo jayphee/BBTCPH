@@ -118,7 +118,9 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
         <div><b>{e.name}</b> ({e.employee_no})</div>
         <div>Position: {e.position ?? ""}{e.department ? `, ${e.department}` : ""}</div>
         <div>
-          {e.pay_basis === "hourly" || d.payBasis === "hourly"
+          {e.daily_rate
+            ? `Day rate: ${money(e.daily_rate)}`
+            : e.pay_basis === "hourly" || d.payBasis === "hourly"
             ? `Hourly rate: ${money(e.hourly_rate ?? d.rates.hourly)}`
             : `Monthly rate: ${money(e.monthly_rate)}${t ? "" : ` · Daily: ${money(d.rates.daily)}`}`}
         </div>

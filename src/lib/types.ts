@@ -29,6 +29,7 @@ export interface Employee {
   no_pagibig: boolean;
   thirteenth_month_eligible: boolean;
   branch_id: string;
+  daily_rate: number;
   sss_no: string | null;
   philhealth_no: string | null;
   pagibig_no: string | null;
@@ -122,6 +123,7 @@ export interface EmployeeSnapshot {
   monthly_rate: number;
   pay_basis?: "hourly" | "monthly";
   hourly_rate?: number;
+  daily_rate?: number;
 }
 
 import type { PayItem, PayslipResult } from "./payroll";
