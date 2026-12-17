@@ -3,7 +3,8 @@ import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, memoNo } from "@/lib/format";
 import type { Employee, Memo } from "@/lib/types";
 import DocHeader, { type BranchInfo } from "@/components/DocHeader";
-import PrintButton from "@/app/print/[id]/PrintButton";
+import MemoPrintButton from "./MemoPrintButton";
+import { signedDate } from "@/lib/memos";
 
 /** Printable memorandum with signature blocks. */
 export default async function PrintMemo({ params }: PageProps<"/print/memo/[id]">) {
@@ -14,13 +15,21 @@ export default async function PrintMemo({ params }: PageProps<"/print/memo/[id]"
   const m = data as Memo & { employees: Employee };
   const e = m.employees;
   const { data: branch } = await supabase.from("branches").select("name, address, tin").eq("id", e.branch_id).maybeSingle();
+  if (m.status === "pending" || m.status === "rejected") {
+    return (
+      <main className="mx-auto max-w-lg p-8 text-center">
+        <h1 className="h1">Not approved yet</h1>
+        <p className="mt-2 text-slate-600">A memo can be printed after a super admin approves it.</p>
+      </main>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[210mm] bg-white text-black print:max-w-none">
       <style>{`@page { size: A4; margin: 15mm; } @media print { body { background: white; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">Memo {memoNo(m.memo_no, m.memo_date)}. Prints on A4.</p>
-        <PrintButton />
+        <MemoPrintButton id={id} />
       </div>
       <div className="p-8 print:p-0">
         <DocHeader branch={branch as BranchInfo} title="MEMORANDUM" />
@@ -44,25 +53,23 @@ export default async function PrintMemo({ params }: PageProps<"/print/memo/[id]"
         <hr className="mb-4 border-black" />
         <div className="min-h-[90mm] whitespace-pre-wrap text-[13px] leading-relaxed">{m.body}</div>
 
-        <div className="mt-10 grid grid-cols-2 gap-12 text-[12px]">
-          <div>
-            <div className="mb-1 text-[11px] text-slate-600">Issued by:</div>
-            <div className="flex h-16 items-end">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {m.issuer_signature && <img src={m.issuer_signature} alt="Issuer signature" className="max-h-16 max-w-full" />}
+        <div className="mt-8 grid grid-cols-3 gap-8 text-[12px]">
+          {([
+            ["Issued by:", m.issuer_signature, m.issued_by_name, m.issued_by_position, m.issuer_signed_at ?? m.created_at],
+            ["Approved by:", m.approver_signature, m.approved_by_name, m.approved_by_position, m.approved_at],
+            ["Received and acknowledged by:", m.employee_signature, `${e.first_name} ${e.last_name}`, e.position, m.acknowledged_at],
+          ] as [string, string | null, string | null, string | null, string | null][]).map(([label, sig, name, pos, date]) => (
+            <div key={label}>
+              <div className="mb-1 text-[11px] text-slate-600">{label}</div>
+              <div className="flex h-20 items-end justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {sig && <img src={sig} alt="" className="max-h-20 max-w-full object-contain" />}
+              </div>
+              <div className="border-t border-black pt-1 font-semibold">{name ?? ""}&nbsp;</div>
+              <div className="min-h-[1rem]">{pos ?? ""}</div>
+              <div>Date signed: {date ? signedDate(date) : "______________"}</div>
             </div>
-            <div className="border-t border-black pt-1 font-semibold">{m.issued_by_name}</div>
-            <div>{m.issued_by_position ?? ""}</div>
-          </div>
-          <div>
-            <div className="mb-1 text-[11px] text-slate-600">Received and acknowledged by:</div>
-            <div className="flex h-16 items-end">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {m.employee_signature && <img src={m.employee_signature} alt="Employee signature" className="max-h-16 max-w-full" />}
-            </div>
-            <div className="border-t border-black pt-1 font-semibold">{e.first_name} {e.last_name}</div>
-            <div>Date: {m.acknowledged_at ? formatDate(m.acknowledged_at.slice(0, 10)) : "______________"}</div>
-          </div>
+          ))}
         </div>
         <div className="mt-10 text-[10px] text-slate-500">cc: 201 file</div>
       </div>

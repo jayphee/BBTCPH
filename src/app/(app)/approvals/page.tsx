@@ -3,7 +3,8 @@ import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, money, runTitle, WEEKDAYS } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
-import type { Employee, EmployeeRequest, HolidayRequest, PayrollRun } from "@/lib/types";
+import type { Employee, EmployeeRequest, HolidayRequest, Memo, PayrollRun } from "@/lib/types";
+import { reviewMemo } from "../memos/actions";
 import HolidayRequestCard from "@/components/HolidayRequestCard";
 import StatusBadge from "@/components/StatusBadge";
 import { reviewRequest } from "../employees/actions";
@@ -11,12 +12,15 @@ import { reviewRequest } from "../employees/actions";
 export default async function ApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const { notice, error } = await searchParams;
   const { supabase, isSuper } = await currentAdmin();
-  const [{ data: reqData }, { data: runData }, { data: recent }, { data: holData }] = await Promise.all([
+  const [{ data: reqData }, { data: runData }, { data: recent }, { data: holData }, { data: memoData }] = await Promise.all([
     supabase.from("employee_requests").select("*").eq("status", "pending").order("requested_at"),
     supabase.from("payroll_runs").select("*").eq("status", "submitted").order("period_start"),
     supabase.from("employee_requests").select("*").neq("status", "pending").order("reviewed_at", { ascending: false }).limit(10),
     supabase.from("holiday_requests").select("*").eq("status", "pending").order("requested_at"),
+    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, created_at, employees(last_name, first_name)")
+      .eq("status", "pending").order("created_at"),
   ]);
+  const pendingMemos = (memoData ?? []) as unknown as (Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "created_at"> & { employees: { last_name: string; first_name: string } })[];
   const holidayRequests = (holData ?? []) as HolidayRequest[];
   const requests = (reqData ?? []) as EmployeeRequest[];
   const ids = [...new Set([...requests, ...((recent ?? []) as EmployeeRequest[])].map((r) => r.employee_id).filter(Boolean))] as string[];
@@ -98,6 +102,27 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
           );
         })}
         {!requests.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="h2">Memos waiting for approval ({pendingMemos.length})</h2>
+        {pendingMemos.map((m) => (
+          <div key={m.id} className="card flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <Link className="link font-medium" href={`/memos/${m.id}`}>{m.subject}</Link>
+              <div className="text-xs text-slate-500">
+                {m.kind} · to {m.employees.last_name}, {m.employees.first_name} · issued by {m.issued_by_name} · {formatDate(m.memo_date)}
+              </div>
+            </div>
+            {isSuper ? (
+              <div className="flex flex-wrap gap-2">
+                <Link className="btn-secondary" href={`/memos/${m.id}`}>Read</Link>
+                <form action={reviewMemo.bind(null, m.id, true, "/approvals")}><button className="btn" data-sound="approve">Approve</button></form>
+              </div>
+            ) : <span className="badge bg-amber-100 text-amber-800">Waiting</span>}
+          </div>
+        ))}
+        {!pendingMemos.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
       </section>
 
       <section className="space-y-3">

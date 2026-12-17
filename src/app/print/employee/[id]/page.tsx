@@ -5,6 +5,7 @@ import { employeeName } from "@/lib/payroll";
 import type { Employee } from "@/lib/types";
 import DocHeader, { type BranchInfo } from "@/components/DocHeader";
 import PrintButton from "@/app/print/[id]/PrintButton";
+import { signedDate } from "@/lib/memos";
 
 function Field({ label, value, wide }: { label: string; value: React.ReactNode; wide?: boolean }) {
   return (
@@ -38,7 +39,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
   if (!data) notFound();
   const e = data as Employee;
   const [{ data: media }, { data: branch }] = await Promise.all([
-    supabase.from("employee_media").select("photo, signature").eq("employee_id", id).maybeSingle(),
+    supabase.from("employee_media").select("photo, signature, signature_date").eq("employee_id", id).maybeSingle(),
     supabase.from("branches").select("name, address, tin").eq("id", e.branch_id).maybeSingle(),
   ]);
 
@@ -110,17 +111,19 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
         </p>
         <div className="mt-2 grid grid-cols-2 gap-10 text-center text-[11px]">
           <div>
-            <div className="flex h-16 items-end justify-center">
+            <div className="flex h-20 items-end justify-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {media?.signature && <img src={media.signature} alt="Employee signature" className="max-h-16 max-w-full" />}
+              {media?.signature && <img src={media.signature} alt="Employee signature" className="max-h-20 max-w-full object-contain" />}
             </div>
             <div className="border-t border-black pt-1 font-semibold">{e.first_name} {e.last_name}</div>
             <div>Employee signature over printed name</div>
+            <div>Date signed: {media?.signature_date ? signedDate(media.signature_date) : "______________"}</div>
           </div>
           <div>
-            <div className="h-16" />
+            <div className="h-20" />
             <div className="border-t border-black pt-1 font-semibold">&nbsp;</div>
             <div>Verified by (HR / Manager)</div>
+            <div>Date: ______________</div>
           </div>
         </div>
         <div className="mt-2 text-right text-[9px] text-slate-400">Printed {formatDate(todayPH())}</div>

@@ -38,7 +38,10 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
 
   return (
     <div className="space-y-4">
-      <h1 className="h1">Attendance</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="h1">Attendance</h1>
+        <a className="btn" href="/attendance/upload">Upload fingerprint file</a>
+      </div>
       <p className="text-sm text-slate-600">
         Enter each person&apos;s time in and time out. Hours, late, overtime (in 15-minute blocks) and night
         differential are computed from their shift. Arriving before the shift starts is not counted.

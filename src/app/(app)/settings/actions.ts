@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireSuperAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES } from "@/lib/payroll";
+import { currentAdmin } from "@/lib/supabase/server";
 import { sendSetPasswordEmail } from "@/lib/supabase/email";
 
 const PERCENT = ["sss_employee_rate", "sss_employer_rate", "philhealth_rate", "pagibig_employee_rate", "pagibig_employer_rate"];
@@ -99,4 +100,17 @@ export async function setUserBranch(userId: string, formData: FormData) {
   const { supabase } = await requireSuperAdmin();
   const { error } = await supabase.from("admins").update({ branch_id: String(formData.get("branch_id") ?? "") || null }).eq("user_id", userId);
   back(error, "Branch updated.");
+}
+
+/** Any user: their own name, position and signature (used on memos they issue or approve). */
+export async function saveMyProfile(formData: FormData) {
+  const { supabase } = await currentAdmin();
+  const { error } = await supabase.rpc("update_my_profile", {
+    p_name: String(formData.get("full_name") ?? ""),
+    p_position: String(formData.get("position") ?? ""),
+    p_signature: String(formData.get("signature") ?? ""),
+  });
+  revalidatePath("/", "layout");
+  const back = String(formData.get("back") ?? "/settings");
+  redirect(`${back.startsWith("/") ? back : "/settings"}${back.includes("?") ? "&" : "?"}${error ? `error=${encodeURIComponent(error.message)}` : "notice=Your name and signature are saved."}#me`);
 }

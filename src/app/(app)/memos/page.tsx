@@ -4,24 +4,24 @@ import { formatDate, memoNo, todayPH } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
 import { MEMO_KINDS } from "@/lib/memos";
 import type { Employee, Memo } from "@/lib/types";
-import SignaturePad from "@/components/SignaturePad";
+import { MEMO_STATUS, type MemoStatus } from "@/lib/memos";
 import { createMemo } from "./actions";
 
-type Row = Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by" | "employee_id">;
+type Row = Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by" | "employee_id" | "status">;
 
 export default async function MemosPage({ searchParams }: PageProps<"/memos">) {
-  const { employee, notice, error, q, kind } = await searchParams;
-  const { supabase, branch } = await currentAdmin();
+  const { employee, notice, error, q, kind, status } = await searchParams;
+  const { supabase, branch, profile, isSuper } = await currentAdmin();
   const [{ data: empData }, { data: memoData }] = await Promise.all([
     supabase.from("employees").select("id, employee_no, last_name, first_name, middle_name, status").order("last_name"),
-    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by, employee_id")
+    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by, employee_id, status")
       .order("memo_date", { ascending: false }).order("memo_no", { ascending: false }),
   ]);
   const employees = (empData ?? []) as Employee[];
   const nameOf = new Map(employees.map((e) => [e.id, employeeName(e)]));
   const search = String(q ?? "").toLowerCase();
   const memos = ((memoData ?? []) as Row[]).filter((m) =>
-    (!kind || m.kind === kind) &&
+    (!kind || m.kind === kind) && (!status || m.status === status) &&
     (!search || `${nameOf.get(m.employee_id)} ${m.subject} ${m.issued_by_name}`.toLowerCase().includes(search)));
 
   return (
@@ -63,16 +63,17 @@ export default async function MemosPage({ searchParams }: PageProps<"/memos">) {
           <textarea className="input" id="body" name="body" rows={8} required
             placeholder="Write the memo here. Line breaks are kept when printed." />
         </div>
-        <div className="sm:col-span-2">
-          <label className="label" htmlFor="issued_by_name">Issued by (name) *</label>
-          <input className="input" id="issued_by_name" name="issued_by_name" required />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label" htmlFor="issued_by_position">Position</label>
-          <input className="input" id="issued_by_position" name="issued_by_position" placeholder="e.g. Branch Manager" />
-        </div>
-        <div className="sm:col-span-6 sm:max-w-xl">
-          <SignaturePad name="issuer_signature" label="Signature of the person issuing (optional)" height={140} />
+        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:col-span-6">
+          {profile.name && profile.signature ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={profile.signature} alt="Your signature" className="h-10 rounded bg-white px-2" />
+              <span>Issued by <b>{profile.name}</b>{profile.position ? `, ${profile.position}` : ""}. Your saved signature and today&apos;s date are added.</span>
+            </>
+          ) : (
+            <span className="text-red-700">Add your name and signature in <Link className="link" href="/settings#me">Settings</Link> before issuing memos.</span>
+          )}
+          {!isSuper && <span className="text-slate-500">A super admin approves the memo before it can be printed.</span>}
         </div>
         <div className="sm:col-span-6"><button className="btn">Issue memo</button></div>
       </form>
@@ -86,11 +87,15 @@ export default async function MemosPage({ searchParams }: PageProps<"/memos">) {
               <option value="">All types</option>
               {MEMO_KINDS.map((k) => <option key={k}>{k}</option>)}
             </select>
+            <select className="input" name="status" defaultValue={String(status ?? "")}>
+              <option value="">All progress</option>
+              {Object.entries(MEMO_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
             <button className="btn-secondary">Filter</button>
           </form>
         </div>
         <table className="table">
-          <thead><tr><th>No.</th><th>Date</th><th>Employee</th><th>Type</th><th>Subject</th><th>Issued by</th><th>Employee signed</th><th /></tr></thead>
+          <thead><tr><th>No.</th><th>Date</th><th>Employee</th><th>Type</th><th>Subject</th><th>Issued by</th><th>Progress</th><th /></tr></thead>
           <tbody>
             {memos.map((m) => (
               <tr key={m.id}>
@@ -100,10 +105,8 @@ export default async function MemosPage({ searchParams }: PageProps<"/memos">) {
                 <td>{m.kind}</td>
                 <td><Link className="link" href={`/memos/${m.id}`}>{m.subject}</Link></td>
                 <td>{m.issued_by_name}<div className="text-xs text-slate-400">by {m.created_by}</div></td>
-                <td>{m.acknowledged_at
-                  ? <span className="badge bg-green-100 text-green-800">Signed {formatDate(m.acknowledged_at.slice(0, 10))}</span>
-                  : <span className="badge bg-amber-100 text-amber-800">Not yet</span>}</td>
-                <td><Link className="link" href={`/print/memo/${m.id}`} target="_blank">Print</Link></td>
+                <td><span className={`badge whitespace-nowrap ${MEMO_STATUS[m.status as MemoStatus].cls}`}>{MEMO_STATUS[m.status as MemoStatus].label}</span></td>
+                <td>{["approved", "printed", "signed"].includes(m.status) && <Link className="link" href={`/print/memo/${m.id}`} target="_blank">Print</Link>}</td>
               </tr>
             ))}
             {!memos.length && <tr><td colSpan={8} className="text-slate-500">No memos yet.</td></tr>}

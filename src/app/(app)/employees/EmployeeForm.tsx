@@ -3,6 +3,8 @@ import { WEEKDAYS } from "@/lib/format";
 import { saveEmployee } from "./actions";
 import type { Branch } from "@/lib/supabase/server";
 import PhotoUpload from "@/components/PhotoUpload";
+
+const DEPARTMENTS = ["GSM", "PUREFOODS", "TAGKAWAYAN"];
 import SignaturePad from "@/components/SignaturePad";
 
 function Field({ name, label, e, type = "text", required, step }: {
@@ -75,7 +77,13 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
           </div>
         )}
         <Field name="position" label="Position" e={e} />
-        <Field name="department" label="Department" e={e} />
+        <div>
+          <label className="label" htmlFor="department">Department</label>
+          <select className="input" id="department" name="department" defaultValue={e?.department ?? ""}>
+            <option value="">—</option>
+            {[...DEPARTMENTS, ...(e?.department && !DEPARTMENTS.includes(e.department) ? [e.department] : [])].map((d) => <option key={d}>{d}</option>)}
+          </select>
+        </div>
         <div>
           <label className="label" htmlFor="status">Status</label>
           <select className="input" id="status" name="status" defaultValue={e?.status ?? "active"}>

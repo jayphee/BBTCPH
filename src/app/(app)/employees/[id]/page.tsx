@@ -9,6 +9,7 @@ import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, 
 import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import { MEMO_STATUS } from "@/lib/memos";
 import { deleteEmployee } from "../actions";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -31,11 +32,11 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
     supabase.from("employee_logs").select("*").eq("employee_id", id).order("changed_at", { ascending: false }).limit(50),
     supabase.from("employee_requests").select("*").eq("employee_id", id).eq("status", "pending"),
     supabase.from("employee_media").select("photo, signature").eq("employee_id", id).maybeSingle(),
-    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by")
+    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by, status")
       .eq("employee_id", id).order("memo_date", { ascending: false }).order("memo_no", { ascending: false }),
   ]);
   const media = mediaRes.data as { photo: string | null; signature: string | null } | null;
-  const memos = (memoRes.data ?? []) as Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by">[];
+  const memos = (memoRes.data ?? []) as Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by" | "status">[];
   const slips = ((slipsRes.data ?? []) as SlipWithRun[]).sort((a, b) => b.payroll_runs.period_start.localeCompare(a.payroll_runs.period_start));
   const attendance = (attRes.data ?? []) as AttendanceRow[];
   const deductions = (dedRes.data ?? []) as Deduction[];
@@ -232,7 +233,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
           <Link className="link text-sm" href={`/memos?employee=${id}#new`}>Issue memo</Link>
         </div>
         <table className="table">
-          <thead><tr><th>No.</th><th>Date</th><th>Type</th><th>Subject</th><th>Issued by</th><th>Acknowledged</th><th /></tr></thead>
+          <thead><tr><th>No.</th><th>Date</th><th>Type</th><th>Subject</th><th>Issued by</th><th>Progress</th><th /></tr></thead>
           <tbody>
             {memos.map((m) => (
               <tr key={m.id}>
@@ -241,8 +242,8 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
                 <td>{m.kind}</td>
                 <td><Link className="link" href={`/memos/${m.id}`}>{m.subject}</Link></td>
                 <td>{m.issued_by_name}</td>
-                <td>{m.acknowledged_at ? <span className="badge bg-green-100 text-green-800">Signed</span> : <span className="badge bg-amber-100 text-amber-800">Not yet</span>}</td>
-                <td><Link className="link" href={`/print/memo/${m.id}`} target="_blank">Print</Link></td>
+                <td><span className={`badge whitespace-nowrap ${MEMO_STATUS[m.status].cls}`}>{MEMO_STATUS[m.status].label}</span></td>
+                <td>{["approved", "printed", "signed"].includes(m.status) && <Link className="link" href={`/print/memo/${m.id}`} target="_blank">Print</Link>}</td>
               </tr>
             ))}
             {!memos.length && <tr><td colSpan={7} className="text-slate-500">No memos issued.</td></tr>}

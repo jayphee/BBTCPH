@@ -1,0 +1,76 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { currentAdmin } from "@/lib/supabase/server";
+import { readXls } from "@/lib/attendance/xls";
+import { normalizeId, parseDeviceExport } from "@/lib/attendance/fingerprint";
+
+const back = (q: string): never => redirect(`/attendance/upload?${q}`);
+
+/**
+ * Imports the fingerprint device's "Employee Attendance Record" (.xls).
+ * Every User ID must match an employee no. in this branch. Days that already have attendance are never overwritten.
+ */
+export async function uploadFingerprint(formData: FormData) {
+  const { supabase, branch } = await currentAdmin();
+  const file = formData.get("file");
+  if (!(file instanceof File) || !file.size) back(`error=${encodeURIComponent("Choose the attendance file first.")}`);
+  const f = file as File;
+  if (f.size > 3_000_000) back(`error=${encodeURIComponent("That file is too large. Upload the daily .xls from the fingerprint device.")}`);
+
+  let parsed;
+  try {
+    const sheets = readXls(await f.arrayBuffer());
+    parsed = parseDeviceExport(sheets[0]?.grid ?? []);
+  } catch (e) {
+    back(`error=${encodeURIComponent(e instanceof Error ? e.message : "Couldn't read that file.")}`);
+  }
+  const x = parsed!;
+
+  const { data: emps } = await supabase.from("employees").select("id, employee_no, last_name, first_name");
+  const byNo = new Map((emps ?? []).map((e) => [normalizeId(e.employee_no), e]));
+  const unknown = x.employees.filter((d) => !byNo.has(normalizeId(d.userId)));
+  if (unknown.length) {
+    const list = unknown.map((u) => `${u.userId} (${u.name || "no name"})`).join(", ");
+    back(`error=${encodeURIComponent(
+      `Nothing was uploaded. These User IDs from the device have no matching employee no. in ${branch?.name ?? "this"} branch: ${list}. ` +
+      "Create these employees first (use the same number as the device), then upload the file again.",
+    )}`);
+  }
+
+  const rows = x.records.map((r) => ({
+    employee_id: byNo.get(normalizeId(r.userId))!.id,
+    date: r.date,
+    status: "present",
+    time_in: r.timeIn,
+    time_out: r.timeOut,
+    remarks: r.note ? `Fingerprint: ${r.note}` : "Fingerprint",
+  }));
+  // Never overwrite: days already recorded (by hand or an earlier upload) are kept as they are.
+  const { data: inserted, error } = rows.length
+    ? await supabase.from("attendance").upsert(rows, { onConflict: "employee_id,date", ignoreDuplicates: true }).select("employee_id, date")
+    : { data: [], error: null };
+  if (error) back(`error=${encodeURIComponent(error.message)}`);
+  const added = new Set((inserted ?? []).map((r) => `${r.employee_id}|${r.date}`));
+  const nameOf = (id: string) => { const e = (emps ?? []).find((x) => x.id === id); return e ? `${e.last_name}, ${e.first_name}` : id; };
+  const notes = [
+    ...rows.filter((r) => !added.has(`${r.employee_id}|${r.date}`))
+      .map((r) => ({ kind: "kept", date: r.date, name: nameOf(r.employee_id), text: "Already recorded, kept the existing entry" })),
+    ...rows.filter((r) => added.has(`${r.employee_id}|${r.date}`) && r.remarks !== "Fingerprint")
+      .map((r) => ({ kind: "check", date: r.date, name: nameOf(r.employee_id), text: r.remarks.replace(/^Fingerprint: /, "") })),
+  ];
+
+  const { data: log, error: logErr } = await supabase.from("attendance_uploads").insert({
+    file_name: f.name.slice(0, 200),
+    period_start: x.periodStart,
+    period_end: x.periodEnd,
+    employees: x.employees.length,
+    added: added.size,
+    skipped: rows.length - added.size,
+    notes,
+  }).select("id").single();
+  if (logErr) back(`error=${encodeURIComponent(logErr.message)}`);
+  revalidatePath("/attendance");
+  revalidatePath("/");
+  back(`upload=${log!.id}`);
+}

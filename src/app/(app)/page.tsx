@@ -12,7 +12,7 @@ export default async function Dashboard() {
   const current = payPeriod(y, m, d <= 15 ? 1 : 2);
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [emps, att, runs, reqs, deds, hols, logs, hreqs] = await Promise.all([
+  const [emps, att, runs, reqs, deds, hols, logs, hreqs, ups, memoQ] = await Promise.all([
     supabase.from("employees").select("*").eq("status", "active"),
     supabase.from("attendance").select("*").eq("date", today),
     supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }).limit(12),
@@ -21,7 +21,16 @@ export default async function Dashboard() {
     supabase.from("holidays").select("*").gte("date", today).order("date").limit(4),
     supabase.from("employee_logs").select("*").order("changed_at", { ascending: false }).limit(6),
     supabase.from("holiday_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    supabase.from("attendance_uploads").select("uploaded_at, uploaded_by, added").order("uploaded_at", { ascending: false }).limit(1),
+    supabase.from("memos").select("status").in("status", ["pending", "approved", "printed"]),
   ]);
+  const lastUpload = (ups.data ?? [])[0] as { uploaded_at: string; uploaded_by: string; added: number } | undefined;
+  const uploadDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const uploadedToday = Boolean(lastUpload && uploadDay(lastUpload.uploaded_at) === today);
+  const lastUploadText = lastUpload
+    ? `${new Date(lastUpload.uploaded_at).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" })} by ${lastUpload.uploaded_by}`
+    : "never";
+  const memoCount = (st: string) => (memoQ.data ?? []).filter((m) => m.status === st).length;
   const employees = (emps.data ?? []) as Employee[];
   const attendance = (att.data ?? []) as AttendanceRow[];
   const allRuns = (runs.data ?? []) as PayrollRun[];
@@ -67,6 +76,10 @@ export default async function Dashboard() {
     .sort((a, b) => a.birth_date!.slice(8).localeCompare(b.birth_date!.slice(8)));
 
   const todo: { text: string; href: string; cta: string }[] = [];
+  if (!uploadedToday) todo.push({ text: `Today's fingerprint attendance not uploaded yet (last upload: ${lastUploadText})`, href: "/attendance/upload", cta: "Upload" });
+  if (isSuper && memoCount("pending")) todo.push({ text: `${memoCount("pending")} memo(s) waiting for your approval`, href: "/memos?status=pending", cta: "Review" });
+  if (memoCount("approved")) todo.push({ text: `${memoCount("approved")} approved memo(s) waiting to be printed`, href: "/memos?status=approved", cta: "Print" });
+  if (memoCount("printed")) todo.push({ text: `${memoCount("printed")} printed memo(s) waiting for the employee's signature`, href: "/memos?status=printed", cta: "Open" });
   if (notLogged > 0) todo.push({ text: `${notLogged} of ${working.length} working today have no time in yet`, href: `/attendance?date=${today}`, cta: "Log attendance" });
   if (!currentRun) todo.push({ text: `Payroll for ${formatDate(current.start)} to ${formatDate(current.end)} not started`, href: "/payroll", cta: "Generate payroll" });
   if (isSuper && submitted.length) todo.push({ text: `${submitted.length} payroll${submitted.length > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
@@ -94,7 +107,12 @@ export default async function Dashboard() {
       <section className="card">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="h2">Who&apos;s in today{branch ? ` · ${branch.name}` : ""}</h2>
-          <Link className="link text-sm" href={`/attendance?date=${today}`}>Update attendance</Link>
+          <div className="flex items-center gap-3 text-sm">
+            <span className={uploadedToday ? "text-green-700" : "text-amber-700"}>
+              {uploadedToday ? "✓ Fingerprint uploaded " : "Fingerprint upload pending · last "}{lastUploadText}
+            </span>
+            <Link className="link" href={`/attendance?date=${today}`}>Update attendance</Link>
+          </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {([

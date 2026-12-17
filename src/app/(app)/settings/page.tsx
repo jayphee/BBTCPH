@@ -1,7 +1,8 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES, ratesFromSettings } from "@/lib/payroll";
-import { confirmUser, createUser, sendPasswordReset, resetRates, saveBranches, saveRates, setRole, setUserBranch } from "./actions";
+import { confirmUser, createUser, sendPasswordReset, resetRates, saveBranches, saveMyProfile, saveRates, setRole, setUserBranch } from "./actions";
 import LockNote from "@/components/LockNote";
+import SignaturePad from "@/components/SignaturePad";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -27,7 +28,7 @@ function Num({ name, label, value, std, percent, disabled }: {
 
 export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const { notice, error } = await searchParams;
-  const { supabase, isSuper, email, branch, branches } = await currentAdmin();
+  const { supabase, isSuper, email, branch, branches, profile } = await currentAdmin();
   const [{ data: settings }, { data: userData }] = await Promise.all([
     supabase.from("app_settings").select("*").maybeSingle(),
     supabase.rpc("list_app_users"),
@@ -48,6 +49,30 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
       </div>
       {notice && <p className="notice">{String(notice)}</p>}
       {error && <p className="error">{String(error)}</p>}
+
+      <form id="me" action={saveMyProfile} className="card grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <h2 className="h2">My name and signature</h2>
+          <p className="text-sm text-slate-600">
+            Used on memos you issue{isSuper ? " or approve" : ""}. Your signature is added automatically with the date signed.
+          </p>
+        </div>
+        <div className="space-y-3">
+          <div>
+            <label className="label" htmlFor="full_name">Full name *</label>
+            <input className="input" id="full_name" name="full_name" defaultValue={profile.name ?? ""} required placeholder="e.g. Maria Santos" />
+          </div>
+          <div>
+            <label className="label" htmlFor="my_position">Position</label>
+            <input className="input" id="my_position" name="position" defaultValue={profile.position ?? ""} placeholder="e.g. Branch Manager" />
+          </div>
+          {profile.signatureDate && (
+            <p className="text-xs text-slate-500">Signature saved {new Date(profile.signatureDate).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</p>
+          )}
+        </div>
+        <SignaturePad name="signature" initial={profile.signature} label="My signature *" height={150} />
+        <div className="sm:col-span-2"><button className="btn">Save my name and signature</button></div>
+      </form>
 
       <form action={saveRates} className="space-y-4">
         <section className="card space-y-3">

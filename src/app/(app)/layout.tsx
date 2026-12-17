@@ -23,18 +23,19 @@ const ICONS = {
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { supabase, email, isSuper, branch, branches } = await currentAdmin();
-  const [{ count: reqs }, { count: runs }, { count: hreqs }, { data: idle }] = await Promise.all([
+  const [{ count: reqs }, { count: runs }, { count: hreqs }, { data: idle }, { count: mreqs }] = await Promise.all([
     supabase.from("employee_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("payroll_runs").select("*", { count: "exact", head: true }).eq("status", "submitted"),
     supabase.from("holiday_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("app_settings").select("idle_logout_minutes").maybeSingle(),
+    supabase.from("memos").select("*", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   const nav: NavItem[] = [
     { href: "/", label: "Dashboard", icon: ICONS.home },
     { href: "/attendance", label: "Attendance", icon: ICONS.clock },
     { href: "/employees", label: "Employees", icon: ICONS.people },
     { href: "/payroll", label: "Payroll", icon: ICONS.payroll },
-    { href: "/approvals", label: "Approvals", icon: ICONS.check, badge: (reqs ?? 0) + (runs ?? 0) + (hreqs ?? 0) },
+    { href: "/approvals", label: "Approvals", icon: ICONS.check, badge: (reqs ?? 0) + (runs ?? 0) + (hreqs ?? 0) + (mreqs ?? 0) },
     { href: "/memos", label: "Memos", icon: ICONS.memo },
     { href: "/leave", label: "Leave", icon: ICONS.calendar },
     { href: "/deductions", label: "Loans & deductions", icon: ICONS.coins },

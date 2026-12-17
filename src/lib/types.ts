@@ -193,4 +193,16 @@ export interface Memo {
   acknowledged_at: string | null;
   created_by: string;
   created_at: string;
+  status: "pending" | "rejected" | "approved" | "printed" | "signed";
+  issued_by_email: string | null;
+  issuer_signed_at: string | null;
+  approved_by_name: string | null;
+  approved_by_position: string | null;
+  approver_signature: string | null;
+  approved_by: string | null;
+  approved_at: string | null;
+  review_note: string | null;
+  printed_at: string | null;
+  printed_by: string | null;
+  signed_marked_by: string | null;
 }

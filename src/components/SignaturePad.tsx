@@ -14,33 +14,41 @@ export default function SignaturePad({ name, initial, label = "Signature", heigh
   const [value, setValue] = useState(initial ?? "");
   const [editing, setEditing] = useState(!initial);
 
-  useEffect(() => {
-    const c = canvas.current;
-    if (!c || !editing) return;
+  // Match the drawing surface to the box's real size (it may have been hidden or resized since it appeared).
+  function fit(c: HTMLCanvasElement) {
     const ratio = window.devicePixelRatio || 1;
-    c.width = c.offsetWidth * ratio;
-    c.height = c.offsetHeight * ratio;
+    const w = Math.round(c.clientWidth * ratio);
+    const h = Math.round(c.clientHeight * ratio);
+    if (w && h && (c.width !== w || c.height !== h) && !value) {
+      c.width = w;
+      c.height = h;
+    }
     const ctx = c.getContext("2d")!;
-    ctx.scale(ratio, ratio);
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4 * (c.width / Math.max(1, c.clientWidth));
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "#0f172a";
+    ctx.strokeStyle = ctx.fillStyle = "#0f172a";
+    return ctx;
+  }
+
+  useEffect(() => {
+    if (editing && canvas.current) fit(canvas.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    const c = e.currentTarget;
+    const r = c.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) * c.width) / r.width, y: ((e.clientY - r.top) * c.height) / r.height };
   };
 
   function down(e: React.PointerEvent<HTMLCanvasElement>) {
+    const ctx = fit(e.currentTarget);
     e.currentTarget.setPointerCapture(e.pointerId);
     drawing.current = true;
     last.current = point(e);
-    const ctx = e.currentTarget.getContext("2d")!;
     ctx.beginPath();
-    ctx.arc(last.current.x, last.current.y, 1, 0, Math.PI * 2);
-    ctx.fillStyle = "#0f172a";
+    ctx.arc(last.current.x, last.current.y, ctx.lineWidth / 2, 0, Math.PI * 2);
     ctx.fill();
   }
   function move(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -112,13 +120,13 @@ function trimmed(c: HTMLCanvasElement) {
     }
   }
   if (x1 < 0) return "";
-  const pad = 8;
-  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
-  x1 = Math.min(width - 1, x1 + pad); y1 = Math.min(height - 1, y1 + pad);
+  const pad = 24;
+  // Keep a clear margin around the ink so nothing touches the edge when printed.
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const scale = Math.min(1, 700 / (w + pad * 2));
   const out = document.createElement("canvas");
-  const scale = Math.min(1, 600 / (x1 - x0 + 1));
-  out.width = Math.round((x1 - x0 + 1) * scale);
-  out.height = Math.round((y1 - y0 + 1) * scale);
-  out.getContext("2d")!.drawImage(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, out.width, out.height);
+  out.width = Math.round((w + pad * 2) * scale);
+  out.height = Math.round((h + pad * 2) * scale);
+  out.getContext("2d")!.drawImage(c, x0, y0, w, h, pad * scale, pad * scale, w * scale, h * scale);
   return out.toDataURL("image/png");
 }

@@ -48,7 +48,7 @@ export async function currentAdmin() {
   const supabase = await requireAdmin();
   const { data: claims } = await supabase.auth.getClaims();
   const [{ data }, { data: branchId }, { data: branchData }] = await Promise.all([
-    supabase.from("admins").select("role, email").eq("user_id", String(claims?.claims.sub)).maybeSingle(),
+    supabase.from("admins").select("role, email, full_name, position, signature, signature_date").eq("user_id", String(claims?.claims.sub)).maybeSingle(),
     supabase.rpc("current_branch"),
     supabase.from("branches").select("*").order("sort").order("name"),
   ]);
@@ -58,6 +58,12 @@ export async function currentAdmin() {
   return {
     supabase, role, email: (data?.email as string | null) ?? null, isSuper: role === "super_admin",
     branch, branches,
+    profile: {
+      name: (data?.full_name as string | null) ?? null,
+      position: (data?.position as string | null) ?? null,
+      signature: (data?.signature as string | null) ?? null,
+      signatureDate: (data?.signature_date as string | null) ?? null,
+    },
   };
 }
 
