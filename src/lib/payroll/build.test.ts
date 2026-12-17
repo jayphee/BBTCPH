@@ -194,7 +194,7 @@ describe("contributions on the 2nd cutoff only, from the whole month", () => {
       attendance: days, prior: new Map([["e1", { netSalary: 20_000, taxable: 20_000 }]]) }).details;
     const ee = d.sss.employee + d.philhealth.employee + d.pagibig.employee;
     expect(d.taxableIncome).toBeCloseTo(42_000 - ee, 2);
-    // Monthly table: 1,875 + 20% over 33,333 (semi-monthly 937.50 + 20% over 16,667, doubled)
-    expect(d.withholdingTax).toBeCloseTo(2 * (937.5 + ((42_000 - ee) / 2 - 16_667) * 0.2), 1);
+    // Monthly table: 1,875 + 20% over 33,333
+    expect(d.withholdingTax).toBeCloseTo(1_875 + (42_000 - ee - 33_333) * 0.2, 2);
   });
 });

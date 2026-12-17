@@ -42,6 +42,15 @@ export const RATES = {
     { over: 83_333, base: 16_770.7, rate: 0.3 },
     { over: 333_333, base: 91_770.7, rate: 0.35 },
   ],
+  /** BIR monthly withholding table (TRAIN, 2023 onward). */
+  taxMonthly: [
+    { over: 0, base: 0, rate: 0 },
+    { over: 20_833, base: 0, rate: 0.15 },
+    { over: 33_333, base: 1_875, rate: 0.2 },
+    { over: 66_667, base: 8_541.8, rate: 0.25 },
+    { over: 166_667, base: 33_541.8, rate: 0.3 },
+    { over: 666_667, base: 183_541.8, rate: 0.35 },
+  ],
 } as const;
 
 /**

@@ -56,10 +56,14 @@ export function pagibig(monthlyCompensation: number, rates: StatutoryRates = DEF
 }
 
 /** Withholding tax for one semi-monthly payroll period. */
-export function withholdingTaxSemiMonthly(taxableIncome: number): number {
+export function withholdingTaxSemiMonthly(taxableIncome: number, table: readonly { over: number; base: number; rate: number }[] = RATES.taxSemiMonthly): number {
   if (taxableIncome <= 0) return 0;
-  const table = RATES.taxSemiMonthly;
   let row: (typeof table)[number] = table[0];
   for (const r of table) if (taxableIncome > r.over) row = r;
   return round2(row.base + (taxableIncome - row.over) * row.rate);
+}
+
+/** Withholding tax on a whole month's taxable pay (BIR monthly table). */
+export function withholdingTaxMonthly(taxableIncome: number): number {
+  return withholdingTaxSemiMonthly(taxableIncome, RATES.taxMonthly);
 }

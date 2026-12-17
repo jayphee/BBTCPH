@@ -17,7 +17,9 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
   const { supabase, isSuper } = await currentAdmin();
   const today = todayPH();
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - 62 * 86_400_000).toISOString().slice(0, 10);
-  await syncOvertime(supabase, since, today);
+  // Look ahead too, so overtime in an uploaded file that runs past today is listed right away.
+  const ahead = new Date(Date.parse(`${today}T00:00:00Z`) + 45 * 86_400_000).toISOString().slice(0, 10);
+  await syncOvertime(supabase, since, ahead);
   const missingPeriod = missing && Number(wy) && Number(wm) ? payPeriod(Number(wy), Number(wm), Number(wc) === 2 ? 2 : 1) : null;
   const missingList = missingPeriod ? await missingPunches(supabase, missingPeriod.start, missingPeriod.end) : [];
   const [{ data }, { data: settings }, { data: otData }, { data: empData }] = await Promise.all([

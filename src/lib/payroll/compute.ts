@@ -1,6 +1,6 @@
 import { DAY_MULTIPLIERS, DEFAULT_RATES, NIGHT_DIFF_RATE, type DayKind, type StatutoryRates } from "./rates";
 import { round2 } from "./money";
-import { pagibig, philhealth, sss, withholdingTaxSemiMonthly } from "./contributions";
+import { pagibig, philhealth, sss, withholdingTaxMonthly, withholdingTaxSemiMonthly } from "./contributions";
 
 export type HolidayType = "none" | "special" | "regular" | "double";
 /** "off" = did not work on a rest day or holiday (no deduction, no premium). */
@@ -332,7 +332,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   if (mc) {
     // Whole-month mode: tax on the 2nd cutoff only, on both cutoffs' taxable pay, monthly table.
     taxableIncome = cutoff === 1 ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
-    withholdingTax = emp.taxExempt || cutoff === 1 ? 0 : round2(2 * withholdingTaxSemiMonthly(taxableIncome / 2));
+    withholdingTax = emp.taxExempt || cutoff === 1 ? 0 : withholdingTaxMonthly(taxableIncome);
   } else {
     taxableIncome = Math.max(0, round2(taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
     withholdingTax = emp.taxExempt ? 0 : withholdingTaxSemiMonthly(taxableIncome);
