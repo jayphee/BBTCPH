@@ -28,7 +28,10 @@ export async function saveAttendance(date: string, formData: FormData) {
       remarks: String(formData.get(`${id}.remarks`) ?? "").trim() || null,
     };
   });
-  const { error } = await supabase.from("attendance").upsert(rows);
+  // A "present" row with no times entered means nothing was recorded for that person: don't save it
+  // (otherwise someone who didn't come in would be counted as present and paid).
+  const toSave = rows.filter((r) => !(r.status === "present" && !r.time_in && !r.time_out));
+  const { error } = toSave.length ? await supabase.from("attendance").upsert(toSave) : { error: null };
   revalidatePath("/attendance");
   redirect(`/attendance?date=${date}&${error ? `error=${encodeURIComponent(error.message)}` : "saved=1"}`);
 }

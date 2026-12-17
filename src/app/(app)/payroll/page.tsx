@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { currentAdmin } from "@/lib/supabase/server";
-import { employeeName } from "@/lib/payroll";
+import { employeeName, payPeriod } from "@/lib/payroll";
 import { syncOvertime, type OvertimeRequest } from "@/lib/overtime";
+import { missingPunches } from "@/lib/missingPunches";
+import MissingPunchList from "@/components/MissingPunchList";
 import LockNote from "@/components/LockNote";
 import { formatDate, runTitle, todayPH } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
@@ -11,11 +13,13 @@ import StatusBadge from "@/components/StatusBadge";
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default async function PayrollPage({ searchParams }: PageProps<"/payroll">) {
-  const { error, notice, otwarn, year: wy, month: wm, cutoff: wc } = await searchParams;
+  const { error, notice, otwarn, missing, year: wy, month: wm, cutoff: wc } = await searchParams;
   const { supabase, isSuper } = await currentAdmin();
   const today = todayPH();
   const since = new Date(Date.parse(`${today}T00:00:00Z`) - 62 * 86_400_000).toISOString().slice(0, 10);
   await syncOvertime(supabase, since, today);
+  const missingPeriod = missing && Number(wy) && Number(wm) ? payPeriod(Number(wy), Number(wm), Number(wc) === 2 ? 2 : 1) : null;
+  const missingList = missingPeriod ? await missingPunches(supabase, missingPeriod.start, missingPeriod.end) : [];
   const [{ data }, { data: settings }, { data: otData }, { data: empData }] = await Promise.all([
     supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }),
     supabase.from("app_settings").select("thirteenth_month_month, thirteenth_month_cutoff, ot_rate_per_hour").maybeSingle(),
@@ -36,6 +40,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
       <h1 className="h1">Payroll</h1>
       {error && <p className="error">{String(error)}</p>}
       {notice && <p className="notice">{String(notice)}</p>}
+      {missingList.length > 0 && <MissingPunchList items={missingList} />}
       {otwarn && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
           <b>{String(otwarn)} overtime entr{otwarn === "1" ? "y is" : "ies are"} still waiting for approval in this pay period.</b>{" "}

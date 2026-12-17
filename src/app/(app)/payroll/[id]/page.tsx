@@ -7,6 +7,8 @@ import { employeeName, isEmployedDuring, round2 } from "@/lib/payroll";
 import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
 import { addAdjustment, approveRun, deleteDraftRun, deletePayslip, deleteRun, markPaid, recompute, removeAdjustment, returnRun, submitRun } from "../actions";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import MissingPunchList from "@/components/MissingPunchList";
+import { missingPunches } from "@/lib/missingPunches";
 
 const KIND_LABEL = {
   taxable_allowance: "Taxable earning",
@@ -34,6 +36,8 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const draft = run.status === "draft";
   const printable = run.status === "finalized" || run.status === "paid";
   const is13th = run.kind === "thirteenth_month";
+  // Forgotten punches block recomputing, submitting and approving until fixed on the Attendance page.
+  const missingList = !is13th && (draft || run.status === "submitted") ? await missingPunches(supabase, run.period_start, run.period_end) : [];
   const has13th = !is13th && slips.some((s) => s.details.nonTaxableAllowanceItems?.some((i) => i.label.startsWith("13th month")));
   const kinds = (is13th ? ["prior_basic", "deduction"]
     : ["taxable_allowance", "nontaxable_allowance", "deduction", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
@@ -98,6 +102,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
       </div>
       {error && <p className="error">{String(error)}</p>}
       {notice && <p className="notice">{String(notice)}</p>}
+      <MissingPunchList items={missingList} />
       {has13th && (
         <p className="notice">
           This payday includes 13th month pay (basic pay earned this year ÷ 12). For months paid before this system,

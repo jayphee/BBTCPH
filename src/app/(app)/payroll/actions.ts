@@ -5,6 +5,7 @@ import { currentAdmin, requireAdmin, requireSuperAdmin } from "@/lib/supabase/se
 import { buildPayslip, isEmployedDuring, parseLateTiers, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth, thirteenthMonthItems } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
 import { syncOvertime } from "@/lib/overtime";
+import { missingPunches } from "@/lib/missingPunches";
 
 type Supabase = Awaited<ReturnType<typeof requireAdmin>>;
 
@@ -14,6 +15,10 @@ export async function createRun(formData: FormData) {
   const month = Number(formData.get("month"));
   const cutoff = Number(formData.get("cutoff")) as 1 | 2;
   const p = payPeriod(year, month, cutoff);
+  // A forgotten time in or time out must be fixed on the Attendance page before payroll can be generated.
+  if ((await missingPunches(supabase, p.start, p.end)).length) {
+    redirect(`/payroll?missing=1&year=${year}&month=${month}&cutoff=${cutoff}#missing`);
+  }
   // Overtime is only paid once a super admin approves it: warn before generating while some is still pending.
   await syncOvertime(supabase, p.start, p.end);
   const { count: pendingOt } = await supabase.from("overtime_requests").select("id", { count: "exact", head: true })
@@ -207,8 +212,17 @@ async function replacePayslips(supabase: Supabase, runId: string, rows: object[]
   }
 }
 
+/** Stops if any day in the run's period is missing a time in or time out (sends the user back to the run page). */
+async function blockIfMissingPunches(supabase: Supabase, runId: string) {
+  const { data: run } = await supabase.from("payroll_runs").select("period_start, period_end, kind").eq("id", runId).single();
+  if (run && run.kind !== "thirteenth_month" && (await missingPunches(supabase, run.period_start, run.period_end)).length) {
+    redirect(`/payroll/${runId}?missing=1#missing`);
+  }
+}
+
 export async function recompute(runId: string) {
   const supabase = await requireAdmin();
+  await blockIfMissingPunches(supabase, runId);
   await generate(supabase, runId);
   revalidatePath(`/payroll/${runId}`);
 }
@@ -237,6 +251,7 @@ export async function removeAdjustment(runId: string, id: string) {
 /** Admin sends a draft payroll to the super admin for approval. */
 export async function submitRun(runId: string) {
   const { supabase, email } = await currentAdmin();
+  await blockIfMissingPunches(supabase, runId);
   await supabase.from("payroll_runs").update({ status: "submitted", submitted_by: email }).eq("id", runId).eq("status", "draft");
   revalidatePath(`/payroll/${runId}`);
 }
@@ -251,6 +266,7 @@ export async function returnRun(runId: string) {
 /** Super admin approves: locks the payslips, allows printing, and reduces loan balances. */
 export async function approveRun(runId: string) {
   const { supabase, email } = await requireSuperAdmin();
+  await blockIfMissingPunches(supabase, runId);
   const { data: updated, error } = await supabase
     .from("payroll_runs")
     .update({ status: "finalized", finalized_at: new Date().toISOString(), approved_by: email })
