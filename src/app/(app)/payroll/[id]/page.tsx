@@ -64,6 +64,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {printable && <Link className="btn" href={`/print/${id}`} target="_blank">Print all payslips</Link>}
+          <Link className="btn-secondary" href={`/print/tally/${id}`} target="_blank">Print tally</Link>
           {draft && <form action={recompute.bind(null, id)}><button className="btn-secondary">Recompute</button></form>}
           {draft && !isSuper && <form action={submitRun.bind(null, id)}><button className="btn">Submit for approval</button></form>}
           {isSuper && (draft || run.status === "submitted") && (

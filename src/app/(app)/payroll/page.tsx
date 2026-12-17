@@ -72,8 +72,8 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
           <div>
             <h2 className="h2">Overtime approval ({pendingOt.length} pending)</h2>
             <p className="text-sm text-slate-600">
-              Found from time out past the shift end, in 15-minute blocks. Only approved overtime is paid, at ₱{otRate.toFixed(2)}/hour
-              (change in <Link className="link" href="/settings">Settings</Link>) or the rate set here.
+              Found from time out past the shift end, in 15-minute blocks. Only approved overtime is paid: hours × ₱{otRate.toFixed(2)}/hour
+              (change in <Link className="link" href="/settings">Settings</Link>) or the total OT pay the super admin sets for an entry.
             </p>
           </div>
           {isSuper && pendingOt.length > 1 && (
@@ -82,7 +82,7 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
         </div>
         {!isSuper && <LockNote text="Only a super admin can approve overtime. You can see what's waiting." />}
         <table className="table">
-          <thead><tr><th>Date</th><th>Employee</th><th>Time in</th><th>Time out</th><th className="num">OT hours</th><th>Rate / hour</th><th className="num">Amount</th><th /></tr></thead>
+          <thead><tr><th>Date</th><th>Employee</th><th>Time in</th><th>Time out</th><th className="num">OT hours</th><th>OT pay</th><th className="num"></th><th /></tr></thead>
           <tbody>
             {pendingOt.map((o) => (
               <tr key={o.id}>
@@ -93,9 +93,9 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
                 <td colSpan={3}>
                   {isSuper ? (
                     <form action={reviewOvertime.bind(null, o.id, true)} className="flex flex-wrap items-center gap-2">
-                      <span className="text-slate-400">₱</span>
-                      <input className="input w-24 py-1" name="rate" type="number" step="0.01" min="0" placeholder={otRate.toFixed(2)} aria-label="Rate per hour" />
-                      <span className="text-xs text-slate-500">≈ ₱{(Number(o.hours) * otRate).toFixed(2)} at standard</span>
+                      <span className="text-slate-400">Total ₱</span>
+                      <input className="input w-28 py-1" name="amount" type="number" step="0.01" min="0" placeholder={(Number(o.hours) * otRate).toFixed(2)} aria-label="Total OT pay" />
+                      <span className="text-xs text-slate-500">Leave blank for ₱{(Number(o.hours) * otRate).toFixed(2)} ({Number(o.hours)} hrs × ₱{otRate.toFixed(2)})</span>
                       <button className="btn py-1" data-sound="approve">Approve</button>
                       <button className="btn-secondary py-1" formAction={reviewOvertime.bind(null, o.id, false)}>Reject</button>
                     </form>
@@ -112,13 +112,14 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
             <table className="table mt-2">
               <tbody>
                 {reviewedOt.map((o) => {
-                  const rate = o.rate_per_hour == null ? otRate : Number(o.rate_per_hour);
+                  const custom = o.amount != null || o.rate_per_hour != null;
+                  const total = o.amount != null ? Number(o.amount) : Number(o.hours) * (o.rate_per_hour == null ? otRate : Number(o.rate_per_hour));
                   return (
                     <tr key={o.id}>
                       <td className="whitespace-nowrap">{formatDate(o.date)}</td>
                       <td>{nameOf.get(o.employee_id) ?? "—"}</td>
                       <td className="num">{Number(o.hours)} hrs</td>
-                      <td>{o.status === "approved" ? `₱${rate.toFixed(2)}/hr${o.rate_per_hour != null ? " (custom)" : ""} = ₱${(rate * Number(o.hours)).toFixed(2)}` : ""}</td>
+                      <td>{o.status === "approved" ? `₱${total.toFixed(2)} OT pay${custom ? " (set by super admin)" : ""}` : ""}</td>
                       <td><span className={`badge ${o.status === "approved" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>{o.status === "approved" ? "Approved" : "Rejected"}</span></td>
                       <td className="text-xs text-slate-500">{o.reviewed_by}</td>
                       <td>{isSuper && <form action={reopenOvertime.bind(null, o.id)}><button className="link text-xs">Undo</button></form>}</td>

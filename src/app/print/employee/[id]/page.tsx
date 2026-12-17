@@ -60,7 +60,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
         <div className="min-h-0 flex-1 overflow-hidden">
         <DocHeader branch={branch as BranchInfo} title="EMPLOYEE 201 FILE" />
 
-        <div className="mb-2 flex items-start gap-4">
+        <div className="mb-2 flex items-start gap-4 p-0.5">
           <div className="min-w-0 flex-1">
             <div className="text-[10px] uppercase tracking-wider text-slate-500">Employee name</div>
             <div className="line-clamp-2 break-words text-lg font-bold leading-tight">{e.last_name.toUpperCase()}, {e.first_name} {e.middle_name ?? ""}</div>
@@ -74,11 +74,13 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
             </Section>
           </div>
           {/* 2 x 2 inch photo box */}
-          <div className="flex h-[2in] w-[2in] shrink-0 items-center justify-center overflow-hidden border border-black">
+          <div className="relative mr-px mb-px flex h-[2in] w-[2in] shrink-0 items-center justify-center overflow-hidden">
             {media?.photo
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={media.photo} alt="2x2 photo" className="h-full w-full object-cover" />
               : <span className="text-center text-[10px] text-slate-400">Attach 2x2<br />photo here</span>}
+            {/* Border drawn inside the box, on top of the photo, so it can't be clipped at the page edge. */}
+            <div className="pointer-events-none absolute inset-0 border-2 border-black" />
           </div>
         </div>
 

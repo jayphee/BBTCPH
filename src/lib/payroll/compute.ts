@@ -66,7 +66,7 @@ export interface PayslipInput {
    * Approved overtime with its pay rate per hour. When given, it replaces the overtime worked out from time in/out,
    * so only overtime a super admin approved is paid.
    */
-  overtime?: { hours: number; rate: number }[];
+  overtime?: { hours: number; amount: number }[];
   /** Loans, cash advances and other deductions taken this period. */
   otherDeductions?: PayItem[];
   /** Contribution rates from Settings; the standard rates when left out. */
@@ -86,9 +86,9 @@ export interface LateTier {
   amount: number;
 }
 
-/** Standard late fines: 15-30 min ₱50, 31-60 min ₱100, 61-70 min ₱200. Under 15 minutes is not deducted. */
+/** Standard late fines: 1-30 min ₱50, 31-60 min ₱100, 61-70 min ₱200 (late = any time in after the shift start). */
 export const DEFAULT_LATE_TIERS: LateTier[] = [
-  { from: 15, to: 30, amount: 50 },
+  { from: 1, to: 30, amount: 50 },
   { from: 31, to: 60, amount: 100 },
   { from: 61, to: 70, amount: 200 },
 ];
@@ -259,7 +259,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
 
   for (const o of input.overtime ?? []) {
     otHours += o.hours;
-    otPay += o.hours * o.rate;
+    otPay += o.amount;
   }
 
   const basicPay = isHourly ? round2(hourlyBasic) : cutoffShare(monthly, cutoff);

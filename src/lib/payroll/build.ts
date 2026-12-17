@@ -66,7 +66,7 @@ export function buildPayslip(args: {
   adjustments: Adjustment[];
   rates?: StatutoryRates;
   /** Approved overtime for this period (all employees); only these hours are paid. */
-  overtime?: { employee_id: string; hours: number; rate: number }[];
+  overtime?: { employee_id: string; hours: number; amount: number }[];
   /** Regional daily minimum wage; employees at or below it are minimum wage earners for tax. */
   minimumWage?: number;
   /** Late fines by minutes late (Settings); the standard tiers when left out. */
@@ -152,7 +152,7 @@ export function buildPayslip(args: {
     otherDeductions: deductionItems,
     rates: args.rates,
     lateTiers: args.lateTiers ?? DEFAULT_LATE_TIERS,
-    overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, rate: o.rate })) : undefined,
+    overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
   });
 
   return {

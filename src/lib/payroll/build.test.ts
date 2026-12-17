@@ -81,13 +81,13 @@ describe("overtime approval and minimum wage earners", () => {
   const mwe = { ...emp, daily_rate: 480, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
   it("pays only approved overtime, at the approved rate", () => {
     expect(buildPayslip({ ...base, employee: mwe, overtime: [] }).details.overtimePay).toBe(0);
-    const d = buildPayslip({ ...base, employee: mwe, overtime: [{ employee_id: "e1", hours: 2, rate: 75 }] }).details;
+    const d = buildPayslip({ ...base, employee: mwe, overtime: [{ employee_id: "e1", hours: 2, amount: 150 }] }).details;
     expect(d.overtimeHours).toBe(2);
     expect(d.overtimePay).toBe(150);
   });
   it("does not withhold tax on a minimum wage earner's wage and overtime", () => {
     const d = buildPayslip({ ...base, employee: { ...mwe, daily_rate: 480 }, minimumWage: 480,
-      overtime: [{ employee_id: "e1", hours: 40, rate: 75 }] }).details;
+      overtime: [{ employee_id: "e1", hours: 40, amount: 3000 }] }).details;
     expect(d.taxableIncome).toBe(0);
     expect(d.withholdingTax).toBe(0);
     expect(d.sss.employee).toBeGreaterThan(0); // contributions still apply
@@ -131,9 +131,10 @@ describe("day rate: late fines and undertime", () => {
     expect(d.lateUndertimeDeduction).toBe(0);
     expect(d.grossPay).toBe(480);
   });
-  it("fines lateness by tier, with no fine under 15 minutes", () => {
-    expect(pay(row("2027-01-04", "07:44:00", "17:30:00")).lateUndertimeDeduction).toBe(0); // 14 min
-    expect(pay(row("2027-01-04", "07:45:00", "17:30:00")).lateFines).toBe(50); // 15 min
+  it("fines lateness by tier from the first minute", () => {
+    expect(pay(row("2027-01-04", "07:30:00", "17:30:00")).lateUndertimeDeduction).toBe(0); // on time
+    expect(pay(row("2027-01-04", "07:31:00", "17:30:00")).lateFines).toBe(50); // 1 min
+    expect(pay(row("2027-01-04", "08:00:00", "17:30:00")).lateFines).toBe(50); // 30 min
     expect(pay(row("2027-01-04", "08:01:00", "17:30:00")).lateFines).toBe(100); // 31 min
     const d = pay(row("2027-01-04", "08:40:00", "17:30:00")); // 70 min
     expect(d.lateFines).toBe(200);

@@ -131,13 +131,15 @@ async function generate(supabase: Supabase, runId: string) {
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("adjustments").select("*").eq("payroll_run_id", runId),
     supabase.from("app_settings").select("*").maybeSingle(),
-    supabase.from("overtime_requests").select("employee_id, hours, rate_per_hour").eq("status", "approved")
+    supabase.from("overtime_requests").select("employee_id, hours, rate_per_hour, amount").eq("status", "approved")
       .gte("date", run.period_start).lte("date", run.period_end),
   ]);
   const rates = ratesFromSettings(settings.data);
   const otRate = Number(settings.data?.ot_rate_per_hour ?? 75);
   const overtime = (ot.data ?? []).map((o) => ({
-    employee_id: o.employee_id, hours: Number(o.hours), rate: o.rate_per_hour == null ? otRate : Number(o.rate_per_hour),
+    employee_id: o.employee_id, hours: Number(o.hours),
+    // The super admin may set the total OT pay for an entry; otherwise hours x the standard rate.
+    amount: o.amount != null ? Number(o.amount) : round2(Number(o.hours) * (o.rate_per_hour == null ? otRate : Number(o.rate_per_hour))),
   }));
   const minimumWage = Number(settings.data?.minimum_wage ?? 480);
   const lateTiers = parseLateTiers(settings.data?.late_tiers);
@@ -345,11 +347,11 @@ export async function deleteRun(runId: string) {
 /** Super admin: approve or reject one overtime entry, optionally with its own rate per hour. */
 export async function reviewOvertime(id: string, approve: boolean, formData: FormData) {
   const { supabase, email } = await requireSuperAdmin();
-  const raw = String(formData.get("rate") ?? "").trim();
-  const rate = raw === "" ? null : Number(raw);
-  if (rate !== null && !(rate >= 0)) redirect(`/payroll?error=${encodeURIComponent("Enter a valid rate per hour.")}#overtime`);
+  const raw = String(formData.get("amount") ?? "").trim();
+  const amount = raw === "" ? null : Math.round(Number(raw) * 100) / 100;
+  if (amount !== null && !(amount >= 0)) redirect(`/payroll?error=${encodeURIComponent("Enter a valid OT amount.")}#overtime`);
   const { error } = await supabase.from("overtime_requests").update({
-    status: approve ? "approved" : "rejected", rate_per_hour: approve ? rate : null,
+    status: approve ? "approved" : "rejected", amount: approve ? amount : null, rate_per_hour: null,
     reviewed_by: email, reviewed_at: new Date().toISOString(),
   }).eq("id", id);
   revalidatePath("/payroll");
@@ -368,7 +370,7 @@ export async function approveAllOvertime() {
 /** Super admin: send a reviewed overtime entry back to pending. */
 export async function reopenOvertime(id: string) {
   const { supabase } = await requireSuperAdmin();
-  await supabase.from("overtime_requests").update({ status: "pending", rate_per_hour: null, reviewed_by: null, reviewed_at: null }).eq("id", id);
+  await supabase.from("overtime_requests").update({ status: "pending", rate_per_hour: null, amount: null, reviewed_by: null, reviewed_at: null }).eq("id", id);
   revalidatePath("/payroll");
   redirect("/payroll#overtime");
 }

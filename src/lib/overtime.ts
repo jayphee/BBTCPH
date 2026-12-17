@@ -7,7 +7,7 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export interface OvertimeRequest {
   id: string; employee_id: string; date: string; time_in: string | null; time_out: string | null; hours: number;
-  rate_per_hour: number | null; status: "pending" | "approved" | "rejected"; reviewed_by: string | null;
+  rate_per_hour: number | null; amount: number | null; status: "pending" | "approved" | "rejected"; reviewed_by: string | null;
   reviewed_at: string | null; note: string | null;
 }
 

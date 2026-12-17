@@ -140,7 +140,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             </div>
             {ro ? <LockNote /> : (
               <p className="mt-1 text-xs text-slate-400">
-                Standard: 15–30 min ₱50, 31–60 min ₱100, 61–70 min ₱200. Under 15 minutes: no deduction. Leave a row empty to remove it.
+                Standard: 1–30 min ₱50, 31–60 min ₱100, 61–70 min ₱200. Late = time in after the shift start in the employee profile (7:31 for a 7:30 shift). Leave a row empty to remove it.
                 Late beyond the last tier is deducted like undertime (day rate ÷ 8 per hour late).
               </p>
             )}
