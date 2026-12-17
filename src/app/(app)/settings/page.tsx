@@ -1,5 +1,5 @@
 import { currentAdmin } from "@/lib/supabase/server";
-import { DEFAULT_RATES, ratesFromSettings } from "@/lib/payroll";
+import { DEFAULT_RATES, parseLateTiers, ratesFromSettings } from "@/lib/payroll";
 import { confirmUser, createUser, sendPasswordReset, resetRates, saveBranches, saveMyProfile, saveRates, setRole, setUserBranch } from "./actions";
 import LockNote from "@/components/LockNote";
 import SignaturePad from "@/components/SignaturePad";
@@ -38,6 +38,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   }[];
   const { data: deletions } = await supabase.from("deletion_log").select("*").order("deleted_at", { ascending: false }).limit(20);
   const r = ratesFromSettings(settings);
+  const lateTiers = parseLateTiers(settings?.late_tiers);
   const d = DEFAULT_RATES;
   const ro = !isSuper;
 
@@ -101,7 +102,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </div>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
-          <h2 className="h2 sm:col-span-4">Day rate and overtime</h2>
+          <h2 className="h2 sm:col-span-4">Day rate, overtime, late and undertime</h2>
           <div>
             <label className="label" htmlFor="ot_rate_per_hour">Overtime pay rate per hour (₱)</label>
             <input className="input" id="ot_rate_per_hour" name="ot_rate_per_hour" type="number" step="0.01" min={0}
@@ -114,7 +115,40 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
               defaultValue={settings?.minimum_wage ?? 480} disabled={ro} required />
             {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Bicol (Region V): ₱480 from Dec 1, 2026</p>}
           </div>
-          <p className="text-sm text-slate-600 sm:col-span-2 sm:self-center">
+          <div>
+            <label className="label" htmlFor="unpaid_hours">Unpaid hours per day (break)</label>
+            <input className="input" id="unpaid_hours" name="unpaid_hours" type="number" step="0.25" min={0} max={4}
+              defaultValue={Number(settings?.unpaid_break_minutes ?? 120) / 60} disabled={ro} required />
+            {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Standard: 2 hours (7:30 AM to 5:30 PM = 8 paid hours)</p>}
+          </div>
+          <div className="sm:col-span-4">
+            <div className="label">Late deductions (minutes late after the shift start)</div>
+            <div className="space-y-2">
+              {[0, 1, 2, 3].map((i) => {
+                const t = lateTiers[i];
+                return (
+                  <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="w-14 text-slate-500">{i < 3 ? `Tier ${i + 1}` : "Extra"}</span>
+                    <input className="input w-20" name={`late_from_${i}`} type="number" min={1} defaultValue={t?.from ?? ""} disabled={ro} aria-label="From minutes" />
+                    <span>to</span>
+                    <input className="input w-20" name={`late_to_${i}`} type="number" min={1} defaultValue={t?.to ?? ""} disabled={ro} aria-label="To minutes" />
+                    <span>minutes: minus ₱</span>
+                    <input className="input w-24" name={`late_amount_${i}`} type="number" min={0} step="0.01" defaultValue={t?.amount ?? ""} disabled={ro} aria-label="Deduction" />
+                  </div>
+                );
+              })}
+            </div>
+            {ro ? <LockNote /> : (
+              <p className="mt-1 text-xs text-slate-400">
+                Standard: 15–30 min ₱50, 31–60 min ₱100, 61–70 min ₱200. Under 15 minutes: no deduction. Leave a row empty to remove it.
+                Late beyond the last tier is deducted like undertime (day rate ÷ 8 per hour late).
+              </p>
+            )}
+          </div>
+          <p className="text-sm text-slate-600 sm:col-span-4">
+            Undertime (leaving before the shift ends) is deducted automatically at day rate ÷ 8 for every hour short. No approval needed.
+          </p>
+          <p className="text-sm text-slate-600 sm:col-span-4">
             Employees whose day rate is at or below the minimum wage are minimum wage earners: no withholding tax on
             their basic pay, overtime and holiday pay. SSS, PhilHealth and Pag-IBIG are still deducted at the usual rates.
             Overtime is paid only after a super admin approves it on the Payroll page.

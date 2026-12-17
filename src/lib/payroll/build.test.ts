@@ -114,3 +114,42 @@ describe("hourly employee with time in / time out", () => {
     expect(details.lateUndertimeMinutes).toBe(10);
   });
 });
+
+describe("day rate: late fines and undertime", () => {
+  const e = { ...emp, daily_rate: 480, shift_start: "07:30:00", shift_end: "17:30:00", break_minutes: 120 } as unknown as Employee;
+  const row = (date: string, time_in: string, time_out: string) => ({
+    employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+  });
+  const pay = (...att: ReturnType<typeof row>[]) => buildPayslip({
+    employee: e, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+    holidays: [], deductions: [], adjustments: [], attendance: att, overtime: [],
+  }).details;
+  it("pays the full day rate for 7:30 to 5:30 with 2 unpaid hours", () => {
+    const d = pay(row("2027-01-04", "07:20:00", "17:35:00"));
+    expect(d.basicPay).toBe(480);
+    expect(d.lateUndertimeDeduction).toBe(0);
+    expect(d.grossPay).toBe(480);
+  });
+  it("fines lateness by tier, with no fine under 15 minutes", () => {
+    expect(pay(row("2027-01-04", "07:44:00", "17:30:00")).lateUndertimeDeduction).toBe(0); // 14 min
+    expect(pay(row("2027-01-04", "07:45:00", "17:30:00")).lateFines).toBe(50); // 15 min
+    expect(pay(row("2027-01-04", "08:01:00", "17:30:00")).lateFines).toBe(100); // 31 min
+    const d = pay(row("2027-01-04", "08:40:00", "17:30:00")); // 70 min
+    expect(d.lateFines).toBe(200);
+    expect(d.undertimeDeduction).toBe(0);
+    expect(d.grossPay).toBe(280);
+  });
+  it("deducts lateness past the last tier per hour", () => {
+    const d = pay(row("2027-01-04", "09:30:00", "17:30:00")); // 2 hours late
+    expect(d.lateFines).toBe(0);
+    expect(d.undertimeHours).toBe(2);
+    expect(d.grossPay).toBe(360);
+  });
+  it("deducts undertime at day rate / 8 per hour", () => {
+    const d = pay(row("2027-01-04", "07:30:00", "15:30:00")); // left 2 hours early
+    expect(d.undertimeHours).toBe(2);
+    expect(d.undertimeDeduction).toBe(120);
+    expect(d.grossPay).toBe(360);
+  });
+});

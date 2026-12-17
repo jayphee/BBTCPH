@@ -71,6 +71,35 @@ export interface PayslipInput {
   otherDeductions?: PayItem[];
   /** Contribution rates from Settings; the standard rates when left out. */
   rates?: StatutoryRates;
+  /**
+   * Day-rate rules (hourly pay basis): each day worked is paid the full day rate, minus a flat fine for being late
+   * (by tier) and minus day rate / 8 for every hour short (undertime). Lateness past the last tier is deducted per hour.
+   * When left out, hourly-paid staff are simply paid for the hours worked.
+   */
+  lateTiers?: LateTier[];
+}
+
+export interface LateTier {
+  /** Minutes late, inclusive. */
+  from: number;
+  to: number;
+  amount: number;
+}
+
+/** Standard late fines: 15-30 min ₱50, 31-60 min ₱100, 61-70 min ₱200. Under 15 minutes is not deducted. */
+export const DEFAULT_LATE_TIERS: LateTier[] = [
+  { from: 15, to: 30, amount: 50 },
+  { from: 31, to: 60, amount: 100 },
+  { from: 61, to: 70, amount: 200 },
+];
+
+/** Reads the late tiers saved in Settings (jsonb), falling back to the standard tiers. */
+export function parseLateTiers(v: unknown): LateTier[] {
+  if (!Array.isArray(v)) return DEFAULT_LATE_TIERS;
+  const tiers = v
+    .map((t) => ({ from: Number(t?.from), to: Number(t?.to), amount: Number(t?.amount) }))
+    .filter((t) => Number.isFinite(t.from) && Number.isFinite(t.to) && Number.isFinite(t.amount) && t.from > 0 && t.to >= t.from);
+  return tiers.length ? tiers : DEFAULT_LATE_TIERS;
 }
 
 export interface PayslipResult {
@@ -86,7 +115,13 @@ export interface PayslipResult {
   absenceDays: number;
   absenceDeduction: number;
   lateUndertimeMinutes: number;
+  /** Total of late fines and undertime deduction. */
   lateUndertimeDeduction: number;
+  /** Day-rate rules only: number of late days fined, total fines, hours short and their deduction. */
+  lateCount?: number;
+  lateFines?: number;
+  undertimeHours?: number;
+  undertimeDeduction?: number;
   /** Basic pay actually earned (after absences, late and proration). Used for 13th month pay. */
   basicEarned: number;
   holidayRestDayPremium: number;
@@ -147,6 +182,11 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   let regularHours = 0;
   let hourlyBasic = 0;
   let paidNotWorked = 0;
+  let lateCount = 0;
+  let lateFines = 0;
+  let shortHours = 0;
+  const tiers = input.lateTiers ? [...input.lateTiers].sort((a, b) => a.from - b.from) : null;
+  const tierMax = tiers?.length ? Math.max(...tiers.map((t) => t.to)) : 0;
 
   for (const day of attendance) {
     const kind = dayKind(day.holiday, day.isRestDay);
@@ -163,9 +203,24 @@ export function computePayslip(input: PayslipInput): PayslipResult {
         }
         continue;
       }
-      const hours = Math.min(8, day.hoursWorked ?? 8);
-      regularHours += hours;
-      hourlyBasic += hours * hourly;
+      let hours = Math.min(8, day.hoursWorked ?? 8);
+      if (tiers) {
+        // Day rate: the full day is paid; lateness within the tiers is a flat fine instead of lost hours.
+        const late = day.lateMinutes ?? 0;
+        if (late > 0 && late <= tierMax) {
+          hours = Math.min(8, hours + late / 60);
+          const tier = tiers.find((t) => late >= t.from && late <= t.to);
+          if (tier && tier.amount > 0) { lateCount += 1; lateFines += tier.amount; }
+        }
+        // Hours are rounded to 2 decimals, so ignore a shortfall under a minute.
+        const short = 8 - hours;
+        if (short >= 1 / 60) shortHours += short;
+        regularHours += 8;
+        hourlyBasic += 8 * hourly;
+      } else {
+        regularHours += hours;
+        hourlyBasic += hours * hourly;
+      }
       premium += (mult.work - 1) * hourly * hours;
       lateUndertimeMinutes += (day.lateMinutes ?? 0) + (day.undertimeMinutes ?? 0);
       const ot = input.overtime ? 0 : (day.overtimeHours ?? 0);
@@ -212,7 +267,10 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   const notEmployedDeduction = round2(Math.min(basicPay, notEmployedDays * daily));
   const absenceDeduction = round2(Math.min(basicPay - notEmployedDeduction, absenceDays * daily));
   // Hourly-paid employees are simply not paid for the time they were late; nothing more is deducted.
-  const lateUndertimeDeduction = isHourly ? 0 : round2(lateUndertimeMinutes * perMinute);
+  const undertimeDeduction = round2(shortHours * hourly);
+  const lateUndertimeDeduction = isHourly
+    ? (tiers ? round2(lateFines + undertimeDeduction) : 0)
+    : round2(lateUndertimeMinutes * perMinute);
   const basicEarned = round2(Math.max(0, basicPay - notEmployedDeduction - absenceDeduction - lateUndertimeDeduction));
   const holidayRestDayPremium = round2(premium);
   const overtimePay = round2(otPay);
@@ -278,6 +336,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     absenceDeduction,
     lateUndertimeMinutes,
     lateUndertimeDeduction,
+    ...(tiers ? { lateCount, lateFines: round2(lateFines), undertimeHours: round2(shortHours), undertimeDeduction } : {}),
     basicEarned,
     holidayRestDayPremium,
     overtimeHours: otHours,

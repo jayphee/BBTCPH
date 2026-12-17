@@ -2,6 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { currentAdmin, requireSuperAdmin } from "@/lib/supabase/server";
+import { MAX_LEN } from "@/lib/fields";
 
 const TEXT = [
   "employee_no", "last_name", "first_name", "middle_name", "birth_date", "gender", "civil_status",
@@ -18,18 +19,17 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   const row: Record<string, unknown> = {};
   for (const k of TEXT) {
     const v = String(formData.get(k) ?? "").trim();
-    row[k] = v === "" ? null : v;
+    row[k] = v === "" ? null : MAX_LEN[k] ? v.slice(0, MAX_LEN[k]) : v;
   }
+  if (!row.department) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent("Please choose a department.")}`);
   for (const k of BOOL) row[k] = formData.get(k) === "on";
   // Everyone is paid by day rate (hours worked x day rate / 8).
   const daily = Number(formData.get("daily_rate") || 480);
   row.daily_rate = Number.isFinite(daily) && daily > 0 ? Math.round(daily * 100) / 100 : 480;
   row.pay_basis = "hourly";
   row.hourly_rate = Math.round((row.daily_rate as number) / 8 * 10000) / 10000;
-  row.shift_start = String(formData.get("shift_start") || "08:00");
-  row.shift_end = String(formData.get("shift_end") || "17:00");
-  const brk = String(formData.get("break_minutes") ?? "").trim();
-  row.break_minutes = brk === "" ? 60 : Number(brk);
+  row.shift_start = String(formData.get("shift_start") || "07:30");
+  row.shift_end = String(formData.get("shift_end") || "17:30");
   row.rest_day = Number(formData.get("rest_day"));
   row.status ??= "active";
   const media = { photo: String(formData.get("photo") ?? "") || null, signature: String(formData.get("signature") ?? "") || null };

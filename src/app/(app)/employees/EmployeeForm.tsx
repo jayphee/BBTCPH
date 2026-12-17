@@ -1,6 +1,7 @@
 import type { Employee } from "@/lib/types";
 import { WEEKDAYS } from "@/lib/format";
 import { saveEmployee } from "./actions";
+import { MAX_LEN } from "@/lib/fields";
 import type { Branch } from "@/lib/supabase/server";
 import PhotoUpload from "@/components/PhotoUpload";
 
@@ -14,7 +15,7 @@ function Field({ name, label, e, type = "text", required, step }: {
     <div>
       <label className="label" htmlFor={name}>{label}{required && " *"}</label>
       <input className="input" id={name} name={name} type={type} step={step} required={required}
-        defaultValue={(e?.[name] as string | number | null) ?? ""} />
+        maxLength={MAX_LEN[name]} defaultValue={(e?.[name] as string | number | null) ?? ""} />
     </div>
   );
 }
@@ -78,9 +79,9 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         )}
         <Field name="position" label="Position" e={e} />
         <div>
-          <label className="label" htmlFor="department">Department</label>
-          <select className="input" id="department" name="department" defaultValue={e?.department ?? ""}>
-            <option value="">—</option>
+          <label className="label" htmlFor="department">Department *</label>
+          <select className="input" id="department" name="department" defaultValue={e?.department ?? ""} required>
+            <option value="" disabled>Choose a department</option>
             {[...DEPARTMENTS, ...(e?.department && !DEPARTMENTS.includes(e.department) ? [e.department] : [])].map((d) => <option key={d}>{d}</option>)}
           </select>
         </div>
@@ -100,13 +101,12 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
         <div>
           <label className="label" htmlFor="shift_start">Shift start</label>
-          <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "08:00"} />
+          <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "07:30"} />
         </div>
         <div>
           <label className="label" htmlFor="shift_end">Shift end</label>
-          <input className="input" id="shift_end" name="shift_end" type="time" defaultValue={e?.shift_end?.slice(0, 5) ?? "17:00"} />
+          <input className="input" id="shift_end" name="shift_end" type="time" defaultValue={e?.shift_end?.slice(0, 5) ?? "17:30"} />
         </div>
-        <Field name="break_minutes" label="Unpaid break (minutes)" e={e} type="number" />
         <div>
           <label className="label" htmlFor="rest_day">Rest day</label>
           <select className="input" id="rest_day" name="rest_day" defaultValue={e?.rest_day ?? 0}>
@@ -115,7 +115,7 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
         <div className="space-y-1 sm:col-span-3">
           <Check name="thirteenth_month_eligible" label="Eligible for 13th month pay" e={e} defaultOn />
-          <Check name="tax_exempt" label="Exempt from withholding tax (e.g. minimum wage earner)" e={e} />
+          <Check name="tax_exempt" label="Exempt from all withholding tax (minimum wage earners are handled automatically)" e={e} />
           <Check name="no_sss" label="No SSS contribution" e={e} />
           <Check name="no_philhealth" label="No PhilHealth contribution" e={e} />
           <Check name="no_pagibig" label="No Pag-IBIG contribution" e={e} />
@@ -132,7 +132,8 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         <Field name="bank_account_no" label="Bank account no." e={e} />
         <div className="sm:col-span-3">
           <label className="label" htmlFor="notes">Notes</label>
-          <textarea className="input" id="notes" name="notes" rows={3} defaultValue={e?.notes ?? ""} />
+          <textarea className="input" id="notes" name="notes" rows={3} maxLength={MAX_LEN.notes} defaultValue={e?.notes ?? ""} />
+          <p className="mt-0.5 text-xs text-slate-400">Up to {MAX_LEN.notes} characters (printed on the 201 file).</p>
         </div>
       </section>
 

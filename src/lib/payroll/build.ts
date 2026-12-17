@@ -8,7 +8,7 @@ import type {
   PayrollRun,
   PayslipDetails,
 } from "../types";
-import { computePayslip, type AttendanceDay } from "./compute";
+import { computePayslip, DEFAULT_LATE_TIERS, type AttendanceDay, type LateTier } from "./compute";
 import { round2 } from "./money";
 import { datesBetween, weekday } from "./period";
 import { hoursFromTimes } from "./time";
@@ -69,6 +69,8 @@ export function buildPayslip(args: {
   overtime?: { employee_id: string; hours: number; rate: number }[];
   /** Regional daily minimum wage; employees at or below it are minimum wage earners for tax. */
   minimumWage?: number;
+  /** Late fines by minutes late (Settings); the standard tiers when left out. */
+  lateTiers?: LateTier[];
   /** Extra earnings added by the system, e.g. 13th month pay. */
   extra?: { taxable?: { label: string; amount: number }[]; nonTaxable?: { label: string; amount: number }[] };
 }): { details: PayslipDetails; snapshot: EmployeeSnapshot } {
@@ -81,9 +83,9 @@ export function buildPayslip(args: {
       const fromTimes =
         a.status === "present" && a.time_in && a.time_out
           ? hoursFromTimes(a.time_in, a.time_out, {
-              shiftStart: e.shift_start ?? "08:00",
-              shiftEnd: e.shift_end ?? "17:00",
-              breakMinutes: a.break_minutes ?? e.break_minutes ?? 60,
+              shiftStart: e.shift_start ?? "07:30",
+              shiftEnd: e.shift_end ?? "17:30",
+              breakMinutes: a.break_minutes ?? e.break_minutes ?? 120,
             })
           : null;
       return {
@@ -149,6 +151,7 @@ export function buildPayslip(args: {
     nonTaxableAllowances: nonTaxableAllowanceItems,
     otherDeductions: deductionItems,
     rates: args.rates,
+    lateTiers: args.lateTiers ?? DEFAULT_LATE_TIERS,
     overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, rate: o.rate })) : undefined,
   });
 

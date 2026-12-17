@@ -31,7 +31,7 @@ export async function syncOvertime(supabase: Supabase, start: string, end: strin
     const e = empById.get(a.employee_id);
     if (!e || a.status !== "present") continue;
     const { overtimeHours } = hoursFromTimes(a.time_in!, a.time_out!, {
-      shiftStart: e.shift_start ?? "08:00", shiftEnd: e.shift_end ?? "17:00", breakMinutes: a.break_minutes ?? e.break_minutes ?? 60,
+      shiftStart: e.shift_start ?? "07:30", shiftEnd: e.shift_end ?? "17:30", breakMinutes: a.break_minutes ?? e.break_minutes ?? 120,
     });
     const cur = have.get(`${a.employee_id}|${a.date}`);
     have.delete(`${a.employee_id}|${a.date}`);

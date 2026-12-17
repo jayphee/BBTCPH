@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { currentAdmin, requireAdmin, requireSuperAdmin } from "@/lib/supabase/server";
-import { buildPayslip, isEmployedDuring, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth, thirteenthMonthItems } from "@/lib/payroll";
+import { buildPayslip, isEmployedDuring, parseLateTiers, payPeriod, ratesFromSettings, round2, snapshot, thirteenthMonth, thirteenthMonthItems } from "@/lib/payroll";
 import type { Adjustment, AttendanceRow, Deduction, Employee, Holiday, PayrollRun, Payslip } from "@/lib/types";
 import { syncOvertime } from "@/lib/overtime";
 
@@ -140,6 +140,7 @@ async function generate(supabase: Supabase, runId: string) {
     employee_id: o.employee_id, hours: Number(o.hours), rate: o.rate_per_hour == null ? otRate : Number(o.rate_per_hour),
   }));
   const minimumWage = Number(settings.data?.minimum_wage ?? 480);
+  const lateTiers = parseLateTiers(settings.data?.late_tiers);
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
   const adjustments = (adj.data ?? []) as Adjustment[];
 
@@ -161,6 +162,7 @@ async function generate(supabase: Supabase, runId: string) {
       rates,
       overtime,
       minimumWage,
+      lateTiers,
     };
     let { details, snapshot } = buildPayslip(args);
     if (is13thPayday && employee.thirteenth_month_eligible !== false) {

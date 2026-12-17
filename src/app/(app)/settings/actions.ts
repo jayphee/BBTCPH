@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireSuperAdmin } from "@/lib/supabase/server";
-import { DEFAULT_RATES } from "@/lib/payroll";
+import { DEFAULT_LATE_TIERS, DEFAULT_RATES } from "@/lib/payroll";
 import { currentAdmin } from "@/lib/supabase/server";
 import { sendSetPasswordEmail } from "@/lib/supabase/email";
 
@@ -11,7 +11,7 @@ const AMOUNT = ["sss_min_msc", "sss_max_msc", "philhealth_floor", "philhealth_ce
 
 export async function saveRates(formData: FormData) {
   const { supabase } = await requireSuperAdmin();
-  const row: Record<string, number | string | boolean> = {};
+  const row: Record<string, unknown> = {};
   // Percentages are entered as e.g. 5 for 5%.
   for (const k of PERCENT) row[k] = Number(formData.get(k)) / 100;
   for (const k of AMOUNT) row[k] = Number(formData.get(k));
@@ -24,6 +24,19 @@ export async function saveRates(formData: FormData) {
   if (Number.isFinite(ot) && ot >= 0) row.ot_rate_per_hour = ot;
   const minWage = Number(formData.get("minimum_wage"));
   if (Number.isFinite(minWage) && minWage > 0) row.minimum_wage = minWage;
+  const unpaid = Number(formData.get("unpaid_hours"));
+  if (Number.isFinite(unpaid) && unpaid >= 0 && unpaid <= 4) row.unpaid_break_minutes = Math.round(unpaid * 60);
+  if (formData.has("late_from_0")) {
+    const tiers = [0, 1, 2, 3]
+      .map((i) => ({
+        from: Math.round(Number(formData.get(`late_from_${i}`))),
+        to: Math.round(Number(formData.get(`late_to_${i}`))),
+        amount: Number(formData.get(`late_amount_${i}`)),
+      }))
+      .filter((t) => t.from > 0 && t.to >= t.from && Number.isFinite(t.amount) && t.amount >= 0)
+      .sort((a, b) => a.from - b.from);
+    row.late_tiers = tiers;
+  }
   const idle = Math.round(Number(formData.get("idle_logout_minutes")));
   if (idle >= 1 && idle <= 480) row.idle_logout_minutes = idle;
   const { error } = await supabase.from("app_settings").update(row).eq("id", true);
@@ -40,6 +53,7 @@ export async function resetRates() {
     philhealth_rate: d.philhealthRate, philhealth_floor: d.philhealthFloor, philhealth_ceiling: d.philhealthCeiling,
     pagibig_employee_rate: d.pagibigEmployeeRate, pagibig_employer_rate: d.pagibigEmployerRate,
     pagibig_max_salary: d.pagibigMaxSalary,
+    ot_rate_per_hour: 75, minimum_wage: 480, unpaid_break_minutes: 120, late_tiers: DEFAULT_LATE_TIERS,
   }).eq("id", true);
   revalidatePath("/settings");
   redirect("/settings?notice=Rates reset to the standard values.");

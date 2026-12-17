@@ -73,12 +73,19 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
     [`13th month pay (₱${money(t.basicTotal)} basic ÷ 12)`, t.amount],
   ] : [
     d.payBasis === "hourly"
-      ? [`Regular pay (${d.regularHours} hrs × ${money(d.rates.hourly)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))]
+      ? (d.lateFines != null
+          ? [`Regular pay (${round2(d.regularHours / 8)} days × ${money(d.rates.daily)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))]
+          : [`Regular pay (${d.regularHours} hrs × ${money(d.rates.hourly)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))])
       : ["Basic pay (semi-monthly)", d.basicPay],
     ["Holiday / paid leave (not worked)", d.paidNotWorked ?? 0],
     [`Not yet employed / separated (${d.notEmployedDays ?? 0} day${d.notEmployedDays === 1 ? "" : "s"})`, -(d.notEmployedDeduction ?? 0)],
     [`Absences (${d.absenceDays} day${d.absenceDays === 1 ? "" : "s"})`, -d.absenceDeduction],
-    [`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction],
+    ...(d.lateFines != null
+      ? [
+          [`Late (${d.lateCount ?? 0} time${d.lateCount === 1 ? "" : "s"})`, -d.lateFines] as [string, number],
+          [`Undertime (${d.undertimeHours ?? 0} hrs × ${money(d.rates.hourly)})`, -(d.undertimeDeduction ?? 0)] as [string, number],
+        ]
+      : [[`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction] as [string, number]]),
     ["Holiday/rest day pay", d.holidayRestDayPremium],
     [`Overtime (${d.overtimeHours} hrs)`, d.overtimePay],
     [`Night differential (${d.nightDiffHours} hrs)`, d.nightDiffPay],
