@@ -32,12 +32,12 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists employee_media_stamp on public.employee_media;
 create trigger employee_media_stamp before insert or update on public.employee_media
   for each row execute function public.stamp_media_signature();
 
 -- Memo flow: pending (waiting for approval) -> approved (waiting to print) -> printed (waiting for signature) -> signed
 alter table public.memos
-  add column if not exists status text not null default 'pending',
   add column if not exists issued_by_email text,
   add column if not exists issuer_signed_at timestamptz,
   add column if not exists approved_by_name text,
@@ -49,11 +49,19 @@ alter table public.memos
   add column if not exists printed_at timestamptz,
   add column if not exists printed_by text,
   add column if not exists signed_marked_by text;
-update public.memos set
-  status = case when acknowledged_at is not null then 'signed' else 'approved' end,
-  issuer_signed_at = coalesce(issuer_signed_at, created_at),
-  issued_by_email = coalesce(issued_by_email, created_by)
-where status = 'pending';
+-- Existing memos (from before approvals) count as approved; runs only the first time.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'memos' and column_name = 'status') then
+    alter table public.memos add column status text not null default 'pending';
+    update public.memos set
+      status = case when acknowledged_at is not null then 'signed' else 'approved' end,
+      issuer_signed_at = coalesce(issuer_signed_at, created_at),
+      issued_by_email = coalesce(issued_by_email, created_by);
+  end if;
+end $$;
+alter table public.memos drop constraint if exists memos_status_check;
 alter table public.memos add constraint memos_status_check check (status in ('pending', 'rejected', 'approved', 'printed', 'signed'));
 
 create or replace function public.guard_memo_flow() returns trigger
@@ -73,10 +81,11 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists memos_guard on public.memos;
 create trigger memos_guard before update on public.memos for each row execute function public.guard_memo_flow();
 
 -- Fingerprint attendance uploads -------------------------------------------------
-create table public.attendance_uploads (
+create table if not exists public.attendance_uploads (
   id uuid primary key default gen_random_uuid(),
   branch_id uuid not null default public.current_branch() references public.branches (id) on delete cascade,
   file_name text,
@@ -89,9 +98,11 @@ create table public.attendance_uploads (
   uploaded_by text not null default public.current_admin_email(),
   uploaded_at timestamptz not null default now()
 );
-create index on public.attendance_uploads (branch_id, uploaded_at desc);
+create index if not exists attendance_uploads_branch_id_uploaded_at_idx on public.attendance_uploads (branch_id, uploaded_at desc);
 alter table public.attendance_uploads enable row level security;
+drop policy if exists uploads_read on public.attendance_uploads;
 create policy uploads_read on public.attendance_uploads for select to authenticated
   using (branch_id = (select public.current_branch()));
+drop policy if exists uploads_insert on public.attendance_uploads;
 create policy uploads_insert on public.attendance_uploads for insert to authenticated
   with check (public.is_admin() and branch_id = (select public.current_branch()));

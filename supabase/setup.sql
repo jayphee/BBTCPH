@@ -939,15 +939,17 @@ end $$;
 -- 201 employee file (2x2 photo, drawn signature) and memo issuance.
 
 -- Photos and signatures live in their own table so employee lists stay light.
-create table public.employee_media (
+create table if not exists public.employee_media (
   employee_id uuid primary key references public.employees (id) on delete cascade,
   photo text,      -- data:image/jpeg;base64,... (2x2 ID photo, resized in the browser)
   signature text,  -- data:image/png;base64,... (drawn with the mouse or finger)
   updated_at timestamptz not null default now()
 );
 alter table public.employee_media enable row level security;
+drop policy if exists media_read on public.employee_media;
 create policy media_read on public.employee_media for select to authenticated
   using (public.employee_in_branch(employee_id));
+drop policy if exists media_write on public.employee_media;
 create policy media_write on public.employee_media for all to authenticated
   using (public.is_super_admin() and public.employee_in_branch(employee_id))
   with check (public.is_super_admin() and public.employee_in_branch(employee_id));
@@ -971,6 +973,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists employee_media_log on public.employee_media;
 create trigger employee_media_log after insert or update on public.employee_media
   for each row execute function public.log_media_change();
 
@@ -990,11 +993,12 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists employee_requests_media on public.employee_requests;
 create trigger employee_requests_media after update on public.employee_requests
   for each row execute function public.apply_media_from_request();
 
 -- Memos --------------------------------------------------------------------------
-create table public.memos (
+create table if not exists public.memos (
   id uuid primary key default gen_random_uuid(),
   memo_no bigint generated always as identity,
   employee_id uuid not null references public.employees (id) on delete cascade,
@@ -1010,12 +1014,16 @@ create table public.memos (
   created_by text not null default public.current_admin_email(),
   created_at timestamptz not null default now()
 );
-create index on public.memos (employee_id);
+create index if not exists memos_employee_id_idx on public.memos (employee_id);
 alter table public.memos enable row level security;
+drop policy if exists memos_read on public.memos;
 create policy memos_read on public.memos for select to authenticated using (public.employee_in_branch(employee_id));
+drop policy if exists memos_insert on public.memos;
 create policy memos_insert on public.memos for insert to authenticated with check (public.employee_in_branch(employee_id));
+drop policy if exists memos_update on public.memos;
 create policy memos_update on public.memos for update to authenticated
   using (public.employee_in_branch(employee_id)) with check (public.employee_in_branch(employee_id));
+drop policy if exists memos_delete on public.memos;
 create policy memos_delete on public.memos for delete to authenticated
   using (public.is_super_admin() and public.employee_in_branch(employee_id));
 
@@ -1054,12 +1062,12 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists employee_media_stamp on public.employee_media;
 create trigger employee_media_stamp before insert or update on public.employee_media
   for each row execute function public.stamp_media_signature();
 
 -- Memo flow: pending (waiting for approval) -> approved (waiting to print) -> printed (waiting for signature) -> signed
 alter table public.memos
-  add column if not exists status text not null default 'pending',
   add column if not exists issued_by_email text,
   add column if not exists issuer_signed_at timestamptz,
   add column if not exists approved_by_name text,
@@ -1071,11 +1079,19 @@ alter table public.memos
   add column if not exists printed_at timestamptz,
   add column if not exists printed_by text,
   add column if not exists signed_marked_by text;
-update public.memos set
-  status = case when acknowledged_at is not null then 'signed' else 'approved' end,
-  issuer_signed_at = coalesce(issuer_signed_at, created_at),
-  issued_by_email = coalesce(issued_by_email, created_by)
-where status = 'pending';
+-- Existing memos (from before approvals) count as approved; runs only the first time.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'memos' and column_name = 'status') then
+    alter table public.memos add column status text not null default 'pending';
+    update public.memos set
+      status = case when acknowledged_at is not null then 'signed' else 'approved' end,
+      issuer_signed_at = coalesce(issuer_signed_at, created_at),
+      issued_by_email = coalesce(issued_by_email, created_by);
+  end if;
+end $$;
+alter table public.memos drop constraint if exists memos_status_check;
 alter table public.memos add constraint memos_status_check check (status in ('pending', 'rejected', 'approved', 'printed', 'signed'));
 
 create or replace function public.guard_memo_flow() returns trigger
@@ -1095,10 +1111,11 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists memos_guard on public.memos;
 create trigger memos_guard before update on public.memos for each row execute function public.guard_memo_flow();
 
 -- Fingerprint attendance uploads -------------------------------------------------
-create table public.attendance_uploads (
+create table if not exists public.attendance_uploads (
   id uuid primary key default gen_random_uuid(),
   branch_id uuid not null default public.current_branch() references public.branches (id) on delete cascade,
   file_name text,
@@ -1111,10 +1128,12 @@ create table public.attendance_uploads (
   uploaded_by text not null default public.current_admin_email(),
   uploaded_at timestamptz not null default now()
 );
-create index on public.attendance_uploads (branch_id, uploaded_at desc);
+create index if not exists attendance_uploads_branch_id_uploaded_at_idx on public.attendance_uploads (branch_id, uploaded_at desc);
 alter table public.attendance_uploads enable row level security;
+drop policy if exists uploads_read on public.attendance_uploads;
 create policy uploads_read on public.attendance_uploads for select to authenticated
   using (branch_id = (select public.current_branch()));
+drop policy if exists uploads_insert on public.attendance_uploads;
 create policy uploads_insert on public.attendance_uploads for insert to authenticated
   with check (public.is_admin() and branch_id = (select public.current_branch()));
 
@@ -1132,7 +1151,7 @@ alter table public.app_settings
   add column if not exists ot_rate_per_hour numeric(10, 2) not null default 75,
   add column if not exists minimum_wage numeric(10, 2) not null default 480;
 
-create table public.overtime_requests (
+create table if not exists public.overtime_requests (
   id uuid primary key default gen_random_uuid(),
   employee_id uuid not null references public.employees (id) on delete cascade,
   date date not null,
@@ -1148,11 +1167,15 @@ create table public.overtime_requests (
   unique (employee_id, date)
 );
 alter table public.overtime_requests enable row level security;
+drop policy if exists ot_read on public.overtime_requests;
 create policy ot_read on public.overtime_requests for select to authenticated using (public.employee_in_branch(employee_id));
+drop policy if exists ot_insert on public.overtime_requests;
 create policy ot_insert on public.overtime_requests for insert to authenticated
   with check (public.employee_in_branch(employee_id) and status = 'pending');
+drop policy if exists ot_update on public.overtime_requests;
 create policy ot_update on public.overtime_requests for update to authenticated
   using (public.employee_in_branch(employee_id)) with check (public.employee_in_branch(employee_id));
+drop policy if exists ot_delete on public.overtime_requests;
 create policy ot_delete on public.overtime_requests for delete to authenticated
   using (public.employee_in_branch(employee_id) and status = 'pending');
 
@@ -1167,6 +1190,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists overtime_guard on public.overtime_requests;
 create trigger overtime_guard before update on public.overtime_requests for each row execute function public.guard_overtime();
 
 -- Employee approvals now carry the day rate.

@@ -1,4 +1,4 @@
--- Run this ONLY if you already ran setup.sql before (and update-0005 to 0012). Day rate per employee, overtime approval, OT rate and minimum wage settings.
+-- Safe to run more than once. Run this if you already ran setup.sql before (and update-0005 to 0012). Day rate per employee, overtime approval, OT rate and minimum wage settings.
 -- Day rate (default 480, the Bicol minimum wage from Dec 1 2026), overtime approval, minimum wage earner tax rule.
 
 alter table public.employees add column if not exists daily_rate numeric(10, 2) not null default 480;
@@ -12,7 +12,7 @@ alter table public.app_settings
   add column if not exists ot_rate_per_hour numeric(10, 2) not null default 75,
   add column if not exists minimum_wage numeric(10, 2) not null default 480;
 
-create table public.overtime_requests (
+create table if not exists public.overtime_requests (
   id uuid primary key default gen_random_uuid(),
   employee_id uuid not null references public.employees (id) on delete cascade,
   date date not null,
@@ -28,11 +28,15 @@ create table public.overtime_requests (
   unique (employee_id, date)
 );
 alter table public.overtime_requests enable row level security;
+drop policy if exists ot_read on public.overtime_requests;
 create policy ot_read on public.overtime_requests for select to authenticated using (public.employee_in_branch(employee_id));
+drop policy if exists ot_insert on public.overtime_requests;
 create policy ot_insert on public.overtime_requests for insert to authenticated
   with check (public.employee_in_branch(employee_id) and status = 'pending');
+drop policy if exists ot_update on public.overtime_requests;
 create policy ot_update on public.overtime_requests for update to authenticated
   using (public.employee_in_branch(employee_id)) with check (public.employee_in_branch(employee_id));
+drop policy if exists ot_delete on public.overtime_requests;
 create policy ot_delete on public.overtime_requests for delete to authenticated
   using (public.employee_in_branch(employee_id) and status = 'pending');
 
@@ -47,6 +51,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists overtime_guard on public.overtime_requests;
 create trigger overtime_guard before update on public.overtime_requests for each row execute function public.guard_overtime();
 
 -- Employee approvals now carry the day rate.
