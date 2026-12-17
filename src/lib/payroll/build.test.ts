@@ -154,3 +154,26 @@ describe("day rate: late fines and undertime", () => {
     expect(d.grossPay).toBe(360);
   });
 });
+
+describe("contributions on the 2nd cutoff only, from the whole month", () => {
+  const e = { ...emp, daily_rate: 480, shift_start: "07:30:00", shift_end: "17:30:00", break_minutes: 120 } as unknown as Employee;
+  const day = (date: string) => ({
+    employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null,
+  });
+  const base = { employee: e, holidays: [], deductions: [], adjustments: [], overtime: [] };
+  it("takes nothing on the 1st cutoff", () => {
+    const d = buildPayslip({ ...base, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      attendance: [day("2027-01-04")], priorBasic: new Map() }).details;
+    expect(d.sss.employee + d.philhealth.employee + d.pagibig.employee).toBe(0);
+    expect(d.contributionBase).toBe(0);
+  });
+  it("takes the full month on the 2nd cutoff, based on both cutoffs' basic pay", () => {
+    const d = buildPayslip({ ...base, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
+      attendance: [day("2027-01-18")], priorBasic: new Map([["e1", 6_240]]) }).details;
+    expect(d.contributionBase).toBe(6_720); // 6,240 + 480
+    expect(d.sss.employee).toBe(325); // MSC 6,500 x 5%
+    expect(d.philhealth.employee).toBe(250); // 10,000 floor x 5% / 2
+    expect(d.pagibig.employee).toBe(134.4); // 6,720 x 2%
+  });
+});

@@ -69,6 +69,11 @@ export function buildPayslip(args: {
   overtime?: { employee_id: string; hours: number; amount: number }[];
   /** Regional daily minimum wage; employees at or below it are minimum wage earners for tax. */
   minimumWage?: number;
+  /**
+   * Basic pay per employee from this month's 1st cutoff. When given, contributions are taken in full on the
+   * 2nd cutoff from the whole month's basic pay (nothing on the 1st cutoff).
+   */
+  priorBasic?: Map<string, number>;
   /** Late fines by minutes late (Settings); the standard tiers when left out. */
   lateTiers?: LateTier[];
   /** Extra earnings added by the system, e.g. 13th month pay. */
@@ -152,6 +157,7 @@ export function buildPayslip(args: {
     otherDeductions: deductionItems,
     rates: args.rates,
     lateTiers: args.lateTiers ?? DEFAULT_LATE_TIERS,
+    monthlyContributions: args.priorBasic ? { priorBasic: args.priorBasic.get(e.id) ?? 0 } : undefined,
     overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
   });
 

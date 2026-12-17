@@ -77,6 +77,12 @@ export interface PayslipInput {
    * When left out, hourly-paid staff are simply paid for the hours worked.
    */
   lateTiers?: LateTier[];
+  /**
+   * When given, SSS, PhilHealth and Pag-IBIG are deducted in full on the 2nd cutoff only, based on the whole month's
+   * basic pay (the 1st cutoff's basic pay, priorBasic, plus this cutoff's). Nothing is deducted on the 1st cutoff.
+   * When left out, the monthly amounts are split across both paydays.
+   */
+  monthlyContributions?: { priorBasic: number };
 }
 
 export interface LateTier {
@@ -122,6 +128,8 @@ export interface PayslipResult {
   lateFines?: number;
   undertimeHours?: number;
   undertimeDeduction?: number;
+  /** Whole-month contributions: the month's basic pay they were based on (2nd cutoff), 0 on the 1st cutoff. */
+  contributionBase?: number;
   /** Basic pay actually earned (after absences, late and proration). Used for 13th month pay. */
   basicEarned: number;
   holidayRestDayPremium: number;
@@ -294,27 +302,21 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   // For someone hired or separated mid-period, the rate is reduced to the part of the period they were employed.
   // Hourly-paid: the monthly basis is this period's basic pay times two (two paydays a month).
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
-  const base = isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
-  const none = isHourly ? basicPay <= 0 : employedShare <= 0;
+  const mc = input.monthlyContributions;
+  const base = mc
+    ? round2(mc.priorBasic + basicPay)
+    : isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
+  const none = mc ? cutoff === 1 || base <= 0 : isHourly ? basicPay <= 0 : employedShare <= 0;
   const rates = input.rates ?? DEFAULT_RATES;
   const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base, rates);
   const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base, rates);
   const piM = emp.noPagibig || none ? { employee: 0, employer: 0 } : pagibig(base, rates);
 
-  const sssShare = {
-    employee: cutoffShare(sssM.employee, cutoff),
-    employer: cutoffShare(sssM.employer, cutoff),
-    ec: cutoffShare(sssM.ec, cutoff),
-    msc: sssM.msc,
-  };
-  const phShare = {
-    employee: cutoffShare(phM.employee, cutoff),
-    employer: cutoffShare(phM.employer, cutoff),
-  };
-  const piShare = {
-    employee: cutoffShare(piM.employee, cutoff),
-    employer: cutoffShare(piM.employer, cutoff),
-  };
+  // Whole-month mode: the full monthly amount on the 2nd cutoff. Otherwise half on each payday.
+  const share = (n: number) => (mc ? round2(n) : cutoffShare(n, cutoff));
+  const sssShare = { employee: share(sssM.employee), employer: share(sssM.employer), ec: share(sssM.ec), msc: sssM.msc };
+  const phShare = { employee: share(phM.employee), employer: share(phM.employer) };
+  const piShare = { employee: share(piM.employee), employer: share(piM.employer) };
 
   const employeeContributions = round2(sssShare.employee + phShare.employee + piShare.employee);
   const taxableIncome = emp.minimumWageEarner
@@ -336,6 +338,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     absenceDeduction,
     lateUndertimeMinutes,
     lateUndertimeDeduction,
+    ...(mc ? { contributionBase: cutoff === 2 ? base : 0 } : {}),
     ...(tiers ? { lateCount, lateFines: round2(lateFines), undertimeHours: round2(shortHours), undertimeDeduction } : {}),
     basicEarned,
     holidayRestDayPremium,

@@ -93,9 +93,13 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
     ...d.nonTaxableAllowanceItems.map((i): [string, number] => [i.label, i.amount]),
   ];
   const deductions: [string, number][] = t ? d.deductionItems.map((i): [string, number] => [i.label, i.amount]) : [
-    ["SSS", d.sss.employee],
-    ["PhilHealth", d.philhealth.employee],
-    ["Pag-IBIG", d.pagibig.employee],
+    ...(d.contributionBase === 0
+      ? [["SSS / PhilHealth / Pag-IBIG: deducted on the 30th", 0] as [string, number]]
+      : [
+          [d.contributionBase ? `SSS (month's basic ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
+          ["PhilHealth", d.philhealth.employee] as [string, number],
+          ["Pag-IBIG", d.pagibig.employee] as [string, number],
+        ]),
     ["Withholding tax", d.withholdingTax],
     ...d.deductionItems.map((i): [string, number] => [i.label, i.amount]),
   ];

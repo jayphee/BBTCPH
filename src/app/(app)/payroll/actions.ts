@@ -148,6 +148,17 @@ async function generate(supabase: Supabase, runId: string) {
   }));
   const minimumWage = Number(settings.data?.minimum_wage ?? 480);
   const lateTiers = parseLateTiers(settings.data?.late_tiers);
+  // SSS, PhilHealth and Pag-IBIG are deducted on the 2nd cutoff only, from the whole month's basic pay:
+  // look up each employee's basic pay on this month's 1st cutoff.
+  const priorBasic = new Map<string, number>();
+  if (Number(run.cutoff) === 2) {
+    const { data: firstRun } = await supabase.from("payroll_runs").select("id")
+      .eq("period_start", `${run.period_start.slice(0, 7)}-01`).eq("kind", "regular").eq("branch_id", run.branch_id).maybeSingle();
+    if (firstRun) {
+      const { data: firstSlips } = await supabase.from("payslips").select("employee_id, details").eq("payroll_run_id", firstRun.id);
+      for (const fs of firstSlips ?? []) priorBasic.set(fs.employee_id, Number((fs.details as Payslip["details"]).basicPay ?? 0));
+    }
+  }
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
   const adjustments = (adj.data ?? []) as Adjustment[];
 
@@ -170,6 +181,7 @@ async function generate(supabase: Supabase, runId: string) {
       overtime,
       minimumWage,
       lateTiers,
+      priorBasic,
     };
     let { details, snapshot } = buildPayslip(args);
     if (is13thPayday && employee.thirteenth_month_eligible !== false) {
