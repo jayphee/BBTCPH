@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/supabase/server";
-import { formatDate, money, runTitle, todayPH } from "@/lib/format";
+import { formatDate, memoNo, money, runTitle, todayPH } from "@/lib/format";
 import { employeeName, hoursFromTimes, round2 } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
 import { LEAVE_TYPES, type LeaveType } from "@/lib/leave";
-import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, PayrollRun, Payslip } from "@/lib/types";
+import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, Memo, PayrollRun, Payslip } from "@/lib/types";
 import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
 import ConfirmDelete from "@/components/ConfirmDelete";
@@ -23,14 +23,19 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   if (!data) notFound();
   const e = data as Employee;
 
-  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes] = await Promise.all([
+  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes] = await Promise.all([
     supabase.from("payslips").select("*, payroll_runs(period_start, period_end, kind, status, pay_date)").eq("employee_id", id),
     supabase.from("attendance").select("*").eq("employee_id", id).gte("date", `${year}-01-01`).lte("date", `${year}-12-31`),
     supabase.from("deductions").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
     supabase.from("leave_credits").select("*").eq("employee_id", id).eq("year", year),
     supabase.from("employee_logs").select("*").eq("employee_id", id).order("changed_at", { ascending: false }).limit(50),
     supabase.from("employee_requests").select("*").eq("employee_id", id).eq("status", "pending"),
+    supabase.from("employee_media").select("photo, signature").eq("employee_id", id).maybeSingle(),
+    supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by")
+      .eq("employee_id", id).order("memo_date", { ascending: false }).order("memo_no", { ascending: false }),
   ]);
+  const media = mediaRes.data as { photo: string | null; signature: string | null } | null;
+  const memos = (memoRes.data ?? []) as Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by">[];
   const slips = ((slipsRes.data ?? []) as SlipWithRun[]).sort((a, b) => b.payroll_runs.period_start.localeCompare(a.payroll_runs.period_start));
   const attendance = (attRes.data ?? []) as AttendanceRow[];
   const deductions = (dedRes.data ?? []) as Deduction[];
@@ -78,6 +83,11 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-4">
+          {media?.photo
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={media.photo} alt="" className="h-16 w-16 rounded-xl object-cover ring-1 ring-slate-200" />
+            : <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-red-50 text-xl font-bold text-red-700">{e.first_name[0]}{e.last_name[0]}</div>}
         <div>
           <h1 className="h1">{employeeName(e)}</h1>
           <p className="text-sm text-slate-600">
@@ -86,7 +96,10 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
           </p>
         </div>
+        </div>
         <div className="flex flex-wrap items-center gap-2">
+        <Link className="btn-secondary" href={`/print/employee/${id}`} target="_blank">Print 201 file</Link>
+        <Link className="btn-secondary" href={`/memos?employee=${id}#new`}>Issue memo</Link>
         {isSuper && (
           <ConfirmDelete
             action={deleteEmployee.bind(null, id)}
@@ -213,6 +226,30 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
         </table>
       </section>
 
+      <section className="card overflow-x-auto">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="h2">Memos ({memos.length})</h2>
+          <Link className="link text-sm" href={`/memos?employee=${id}#new`}>Issue memo</Link>
+        </div>
+        <table className="table">
+          <thead><tr><th>No.</th><th>Date</th><th>Type</th><th>Subject</th><th>Issued by</th><th>Acknowledged</th><th /></tr></thead>
+          <tbody>
+            {memos.map((m) => (
+              <tr key={m.id}>
+                <td>{memoNo(m.memo_no, m.memo_date)}</td>
+                <td className="whitespace-nowrap">{formatDate(m.memo_date)}</td>
+                <td>{m.kind}</td>
+                <td><Link className="link" href={`/memos/${m.id}`}>{m.subject}</Link></td>
+                <td>{m.issued_by_name}</td>
+                <td>{m.acknowledged_at ? <span className="badge bg-green-100 text-green-800">Signed</span> : <span className="badge bg-amber-100 text-amber-800">Not yet</span>}</td>
+                <td><Link className="link" href={`/print/memo/${m.id}`} target="_blank">Print</Link></td>
+              </tr>
+            ))}
+            {!memos.length && <tr><td colSpan={7} className="text-slate-500">No memos issued.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+
       <section className="card">
         <h2 className="h2 mb-2">Change log</h2>
         <ul className="space-y-2 text-sm">
@@ -233,7 +270,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
 
       <details className="card" open={Boolean(sp.edit)}>
         <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
-        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} /></div>
+        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} /></div>
       </details>
     </div>
   );

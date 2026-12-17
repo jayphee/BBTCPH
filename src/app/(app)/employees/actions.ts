@@ -31,20 +31,30 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   row.days_per_year = Number(formData.get("days_per_year"));
   row.rest_day = Number(formData.get("rest_day"));
   row.status ??= "active";
+  const media = { photo: String(formData.get("photo") ?? "") || null, signature: String(formData.get("signature") ?? "") || null };
+  const { data: currentMedia } = id
+    ? await supabase.from("employee_media").select("photo, signature").eq("employee_id", id).maybeSingle()
+    : { data: null };
+  const mediaChanges = Object.fromEntries(
+    (["photo", "signature"] as const)
+      .filter((k) => (currentMedia?.[k] ?? null) !== media[k])
+      .map((k) => [k, media[k]]),
+  );
 
   if (!isSuper) {
     // Admins can't change employee records directly: the super admin approves first.
     let data = row;
     if (id) {
       const { data: current } = await supabase.from("employees").select("*").eq("id", id).single();
-      data = Object.fromEntries(
-        Object.entries(row).filter(([k, v]) => norm(current?.[k]) !== norm(v)),
-      );
+      data = {
+        ...Object.fromEntries(Object.entries(row).filter(([k, v]) => norm(current?.[k]) !== norm(v))),
+        ...mediaChanges,
+      };
       if (!Object.keys(data).length) redirect(`/employees/${id}?notice=${encodeURIComponent("No changes to submit.")}`);
     }
     const { error } = await supabase
       .from("employee_requests")
-      .insert({ employee_id: id, kind: id ? "update" : "create", data });
+      .insert({ employee_id: id, kind: id ? "update" : "create", data: id ? data : { ...data, ...mediaChanges } });
     if (error) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent(error.message)}`);
     revalidatePath("/approvals");
     redirect(`/employees?notice=${encodeURIComponent("Sent to the super admin for approval.")}`);
@@ -54,10 +64,14 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   const branchId = String(formData.get("branch_id") ?? "");
   if (branchId) row.branch_id = branchId;
   const moved = Boolean(branchId && branch && branchId !== branch.id);
-  const { error } = id
-    ? await supabase.from("employees").update(row).eq("id", id)
-    : await supabase.from("employees").insert(row);
+  const { data: saved, error } = id
+    ? await supabase.from("employees").update(row).eq("id", id).select("id").single()
+    : await supabase.from("employees").insert(row).select("id").single();
   if (error) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent(error.message)}`);
+  if (Object.keys(mediaChanges).length && saved) {
+    const m = await supabase.from("employee_media").upsert({ employee_id: saved.id, ...mediaChanges, updated_at: new Date().toISOString() });
+    if (m.error) redirect(`/employees/${saved.id}?error=${encodeURIComponent(m.error.message)}`);
+  }
   revalidatePath("/employees");
   if (moved) redirect(`/employees?notice=${encodeURIComponent("Saved. The employee now belongs to the other branch; switch branch to see them.")}`);
   redirect(id ? `/employees/${id}?notice=Saved.` : "/employees?notice=Employee added.");

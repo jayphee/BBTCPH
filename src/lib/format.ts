@@ -21,3 +21,8 @@ export function runTitle(r: { kind?: string; period_start: string; period_end: s
     ? `13th month pay ${r.period_start.slice(0, 4)}`
     : `${formatDate(r.period_start)} to ${formatDate(r.period_end)}`;
 }
+
+/** Memo reference number, e.g. 2026-0007. */
+export function memoNo(no: number, date: string) {
+  return `${date.slice(0, 4)}-${String(no).padStart(4, "0")}`;
+}

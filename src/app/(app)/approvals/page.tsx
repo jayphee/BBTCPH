@@ -77,7 +77,10 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
                       <tr key={k}>
                         <td className="text-slate-500">{FIELD_LABELS[k]}</td>
                         {r.kind === "update" && <td>{k === "rest_day" ? WEEKDAYS[Number(current?.rest_day)] : showValue(current?.[k as keyof Employee])}</td>}
-                        <td className="font-medium">{k === "rest_day" ? WEEKDAYS[Number(v)] : k.endsWith("_rate") && v ? money(v as number) : showValue(v)}</td>
+                        <td className="font-medium">{typeof v === "string" && v.startsWith("data:image")
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={v} alt={FIELD_LABELS[k]} className="h-20 rounded border border-slate-200 bg-white object-contain" />
+                          : k === "rest_day" ? WEEKDAYS[Number(v)] : k.endsWith("_rate") && v ? money(v as number) : showValue(v)}</td>
                       </tr>
                     ))}
                 </tbody>

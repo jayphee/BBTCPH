@@ -177,3 +177,20 @@ export interface HolidayRequest {
   reviewed_by: string | null;
   review_note: string | null;
 }
+
+export interface Memo {
+  id: string;
+  memo_no: number;
+  employee_id: string;
+  memo_date: string;
+  kind: string;
+  subject: string;
+  body: string;
+  issued_by_name: string;
+  issued_by_position: string | null;
+  issuer_signature: string | null;
+  employee_signature: string | null;
+  acknowledged_at: string | null;
+  created_by: string;
+  created_at: string;
+}

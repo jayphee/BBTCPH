@@ -2,6 +2,8 @@ import type { Employee } from "@/lib/types";
 import { WEEKDAYS } from "@/lib/format";
 import { saveEmployee } from "./actions";
 import type { Branch } from "@/lib/supabase/server";
+import PhotoUpload from "@/components/PhotoUpload";
+import SignaturePad from "@/components/SignaturePad";
 
 function Field({ name, label, e, type = "text", required, step }: {
   name: keyof Employee; label: string; e?: Employee | null; type?: string; required?: boolean; step?: string;
@@ -23,8 +25,9 @@ function Check({ name, label, e, defaultOn }: { name: keyof Employee; label: str
   );
 }
 
-export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId }: {
+export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId, media }: {
   employee?: Employee | null; error?: string; isSuper?: boolean; branches?: Branch[]; branchId?: string;
+  media?: { photo: string | null; signature: string | null } | null;
 }) {
   return (
     <form action={saveEmployee.bind(null, e?.id ?? null)} className="space-y-4">
@@ -53,6 +56,12 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         <div className="sm:col-span-3"><Field name="address" label="Address" e={e} /></div>
         <Field name="emergency_contact_name" label="Emergency contact" e={e} />
         <Field name="emergency_contact_phone" label="Emergency contact phone" e={e} />
+      </section>
+
+      <section className="card grid gap-6 sm:grid-cols-2">
+        <h2 className="font-semibold sm:col-span-2">Photo and signature (for the 201 file)</h2>
+        <PhotoUpload name="photo" initial={media?.photo} />
+        <SignaturePad name="signature" initial={media?.signature} label="Employee signature" />
       </section>
 
       <section className="card grid gap-3 sm:grid-cols-3">
