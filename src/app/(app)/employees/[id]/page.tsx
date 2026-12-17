@@ -23,6 +23,8 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   const { data } = await supabase.from("employees").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const e = data as Employee;
+  const { data: wage } = await supabase.from("app_settings").select("minimum_wage").maybeSingle();
+  const minimumWage = Number(wage?.minimum_wage ?? 480);
 
   const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes] = await Promise.all([
     supabase.from("payslips").select("*, payroll_runs(period_start, period_end, kind, status, pay_date)").eq("employee_id", id),
@@ -93,7 +95,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
           <h1 className="h1">{employeeName(e)}</h1>
           <p className="text-sm text-slate-600">
             {e.employee_no} · {e.position ?? "No position"}{e.department ? `, ${e.department}` : ""} ·{" "}
-            {`${money(e.daily_rate)}/day`} · hired {formatDate(e.hire_date) || "—"}
+            {`${money(e.daily_rate)}/day`}{Number(e.daily_rate) <= minimumWage && " (minimum wage earner, no tax)"} · hired {formatDate(e.hire_date) || "—"}
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
           </p>
         </div>
@@ -271,7 +273,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
 
       <details className="card" open={Boolean(sp.edit)}>
         <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
-        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} /></div>
+        <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} minimumWage={minimumWage} /></div>
       </details>
     </div>
   );

@@ -2,6 +2,7 @@ import type { Employee } from "@/lib/types";
 import { WEEKDAYS } from "@/lib/format";
 import { saveEmployee } from "./actions";
 import { MAX_LEN } from "@/lib/fields";
+import DayRateField from "./DayRateField";
 import type { Branch } from "@/lib/supabase/server";
 import PhotoUpload from "@/components/PhotoUpload";
 
@@ -28,9 +29,9 @@ function Check({ name, label, e, defaultOn }: { name: keyof Employee; label: str
   );
 }
 
-export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId, media }: {
+export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId, media, minimumWage = 480 }: {
   employee?: Employee | null; error?: string; isSuper?: boolean; branches?: Branch[]; branchId?: string;
-  media?: { photo: string | null; signature: string | null } | null;
+  media?: { photo: string | null; signature: string | null } | null; minimumWage?: number;
 }) {
   return (
     <form action={saveEmployee.bind(null, e?.id ?? null)} className="space-y-4">
@@ -92,12 +93,7 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
         <Field name="hire_date" label="Hire date" e={e} type="date" />
         <Field name="separation_date" label="Separation date" e={e} type="date" />
-        <div>
-          <label className="label" htmlFor="daily_rate">Day rate (₱) *</label>
-          <input className="input" id="daily_rate" name="daily_rate" type="number" step="0.01" min={0} required
-            defaultValue={e?.daily_rate ?? 480} />
-          <p className="mt-0.5 text-xs text-slate-400">Standard: ₱480 (Bicol minimum wage). Paid per hour worked: day rate ÷ 8.</p>
-        </div>
+        <DayRateField initial={Number(e?.daily_rate ?? minimumWage)} minimumWage={minimumWage} />
         <div>
           <label className="label" htmlFor="shift_start">Shift start</label>
           <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "07:30"} />
@@ -114,7 +110,6 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
         <div className="space-y-1 sm:col-span-3">
           <Check name="thirteenth_month_eligible" label="Eligible for 13th month pay" e={e} defaultOn />
-          <Check name="tax_exempt" label="Exempt from all withholding tax (minimum wage earners are handled automatically)" e={e} />
           <Check name="no_sss" label="No SSS contribution" e={e} />
           <Check name="no_philhealth" label="No PhilHealth contribution" e={e} />
           <Check name="no_pagibig" label="No Pag-IBIG contribution" e={e} />

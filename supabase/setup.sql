@@ -1341,3 +1341,8 @@ alter table public.app_settings alter column late_tiers set default
 update public.app_settings
 set late_tiers = '[{"from":1,"to":30,"amount":50},{"from":31,"to":60,"amount":100},{"from":61,"to":70,"amount":200}]'::jsonb
 where late_tiers = '[{"from":15,"to":30,"amount":50},{"from":31,"to":60,"amount":100},{"from":61,"to":70,"amount":200}]'::jsonb;
+
+-- ===== supabase/migrations/0017_auto_mwe_tax.sql =====
+-- Tax exemption now follows the day rate (minimum wage earners, set in Settings); the manual switch is retired.
+-- Safe to run more than once.
+update public.employees set tax_exempt = false where tax_exempt;

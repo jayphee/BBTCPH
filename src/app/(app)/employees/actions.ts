@@ -10,7 +10,7 @@ const TEXT = [
   "sss_no", "philhealth_no", "pagibig_no", "tin", "bank_name", "bank_account_no",
   "emergency_contact_name", "emergency_contact_phone", "notes",
 ] as const;
-const BOOL = ["thirteenth_month_eligible", "tax_exempt", "no_sss", "no_philhealth", "no_pagibig"] as const;
+const BOOL = ["thirteenth_month_eligible", "no_sss", "no_philhealth", "no_pagibig"] as const;
 
 const norm = (v: unknown) => (v == null ? "" : String(v).replace(/^(\d{2}:\d{2}):00$/, "$1"));
 
@@ -24,8 +24,13 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   if (!row.department) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent("Please choose a department.")}`);
   for (const k of BOOL) row[k] = formData.get(k) === "on";
   // Everyone is paid by day rate (hours worked x day rate / 8).
-  const daily = Number(formData.get("daily_rate") || 480);
-  row.daily_rate = Number.isFinite(daily) && daily > 0 ? Math.round(daily * 100) / 100 : 480;
+  const { data: wage } = await supabase.from("app_settings").select("minimum_wage").maybeSingle();
+  const minimumWage = Number(wage?.minimum_wage ?? 480);
+  const daily = Number(formData.get("daily_rate") || minimumWage);
+  row.daily_rate = Number.isFinite(daily) && daily > 0 ? Math.round(daily * 100) / 100 : minimumWage;
+  // Tax exemption follows the day rate: minimum wage earners (at or below the Settings minimum wage) are handled
+  // automatically in payroll, so there is no manual exemption.
+  row.tax_exempt = false;
   row.pay_basis = "hourly";
   row.hourly_rate = Math.round((row.daily_rate as number) / 8 * 10000) / 10000;
   row.shift_start = String(formData.get("shift_start") || "07:30");
