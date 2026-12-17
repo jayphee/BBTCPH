@@ -3,6 +3,7 @@ import { formatDate, money, runTitle, todayPH } from "@/lib/format";
 import { round2 } from "@/lib/payroll";
 import type { PayrollRun, Payslip } from "@/lib/types";
 import ReportShell from "@/components/ReportShell";
+import { paperOf } from "@/lib/paper";
 import type { BranchInfo } from "@/components/DocHeader";
 
 type D = Payslip["details"];
@@ -48,10 +49,11 @@ export default async function YearSummary({ searchParams }: PageProps<"/print/ye
   const emps = [...byEmp.values()].sort((a, b) => a.name.localeCompare(b.name));
   const sum = (list: Payslip[], f: (d: D) => number) => round2(list.reduce((t, s) => t + f(s.details), 0));
 
+  const { data: paperRow } = await supabase.from("app_settings").select("paper_size").maybeSingle();
   return (
-    <ReportShell branch={branchInfo as BranchInfo} landscape title={`PAYROLL SUMMARY ${year}`}
+    <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branchInfo as BranchInfo} landscape title={`PAYROLL SUMMARY ${year}`}
       subtitle={<>{runs.length} approved payroll{runs.length === 1 ? "" : "s"} · {emps.length} employee{emps.length === 1 ? "" : "s"}. Payrolls not yet approved are not included.</>}
-      preparedBy={{ ...profile, email }} note={`Whole-year summary for ${year}. Prints on A4 landscape.`}>
+      preparedBy={{ ...profile, email }} note={`Whole-year summary for ${year}. Prints landscape.`}>
       <h2 className="mb-1 text-[11px] font-bold uppercase tracking-widest">Per employee</h2>
       <table className="rpt w-full border-collapse text-[10px]">
         <thead><tr><th>#</th><th>Employee</th><th className="n">Paydays</th>{COLS.map((c) => <th key={c.label} className="n">{c.label}</th>)}</tr></thead>

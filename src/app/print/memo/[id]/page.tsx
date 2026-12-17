@@ -1,3 +1,4 @@
+import { getPaper } from "@/lib/paper";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, memoNo } from "@/lib/format";
@@ -10,6 +11,7 @@ import { signedDate } from "@/lib/memos";
 export default async function PrintMemo({ params }: PageProps<"/print/memo/[id]">) {
   const { id } = await params;
   const supabase = await requireAdmin();
+  const paper = await getPaper(supabase);
   const { data } = await supabase.from("memos").select("*, employees(*)").eq("id", id).maybeSingle();
   if (!data) notFound();
   const m = data as Memo & { employees: Employee };
@@ -25,10 +27,10 @@ export default async function PrintMemo({ params }: PageProps<"/print/memo/[id]"
   }
 
   return (
-    <div className="mx-auto max-w-[210mm] bg-white text-black print:max-w-none">
-      <style>{`@page { size: A4; margin: 15mm; } @media print { body { background: white; } }`}</style>
+    <div className="mx-auto max-w-[216mm] bg-white text-black print:max-w-none">
+      <style>{`@page { size: ${paper.css}; margin: 15mm; } @media print { body { background: white; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
-        <p className="text-sm text-slate-600">Memo {memoNo(m.memo_no, m.memo_date)}. Prints on A4.</p>
+        <p className="text-sm text-slate-600">Memo {memoNo(m.memo_no, m.memo_date)}. Prints on {paper.label}.</p>
         <MemoPrintButton id={id} />
       </div>
       <div className="p-8 print:p-0">

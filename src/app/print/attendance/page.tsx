@@ -3,6 +3,7 @@ import { formatDate, todayPH, WEEKDAYS } from "@/lib/format";
 import { datesBetween, employeeName, hoursFromTimes, parseLateTiers, round2, weekday } from "@/lib/payroll";
 import type { AttendanceRow, Employee, Holiday } from "@/lib/types";
 import ReportShell from "@/components/ReportShell";
+import { paperOf } from "@/lib/paper";
 import type { BranchInfo } from "@/components/DocHeader";
 
 const STATUS: Record<string, string> = {
@@ -99,8 +100,9 @@ export default async function AttendanceReport({ searchParams }: PageProps<"/pri
   });
 
   const who = employeeId && employees[0] ? employeeName(employees[0]) : "All employees";
+  const { data: paperRow } = await supabase.from("app_settings").select("paper_size").maybeSingle();
   return (
-    <ReportShell branch={branchInfo as BranchInfo} landscape={!employeeId} title="ATTENDANCE REPORT"
+    <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branchInfo as BranchInfo} landscape={!employeeId} title="ATTENDANCE REPORT"
       subtitle={<>{who} · {formatDate(from)} to {formatDate(to)}</>}
       preparedBy={{ ...profile, email }} note="Attendance report. Late fines use the tiers in Settings.">
       <h2 className="mb-1 text-[11px] font-bold uppercase tracking-widest">Summary</h2>

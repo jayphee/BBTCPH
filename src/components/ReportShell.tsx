@@ -1,17 +1,20 @@
 import DocHeader, { type BranchInfo } from "@/components/DocHeader";
 import PrintButton from "@/app/print/[id]/PrintButton";
+import { PAPER, type PaperSize } from "@/lib/paper";
 
-/** Printable report page: letterhead, print button, optional landscape A4, and a signature footer. */
-export default function ReportShell({ branch, title, subtitle, landscape, children, preparedBy, note }: {
+/** Printable report page: letterhead, print button, paper size from Settings (optional landscape), and a signature footer on every page. */
+export default function ReportShell({ branch, title, subtitle, landscape, children, preparedBy, note, paperSize = "short" }: {
+  paperSize?: PaperSize;
   branch: BranchInfo; title: string; subtitle?: React.ReactNode; landscape?: boolean; children: React.ReactNode;
   preparedBy?: { name: string | null; position: string | null; signature: string | null; email: string | null };
   note?: React.ReactNode;
 }) {
+  const paper = PAPER[paperSize];
   const generated = new Date().toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short" });
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white">
-      <div className={`mx-auto bg-white text-black ${landscape ? "max-w-[297mm]" : "max-w-[210mm]"} print:max-w-none`}>
-        <style>{`@page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 8mm; } @media print { body { background: white; } }
+      <div className={`mx-auto bg-white text-black ${landscape ? (paperSize === "long" ? "max-w-[330mm]" : "max-w-[280mm]") : "max-w-[216mm]"} print:max-w-none`}>
+        <style>{`@page { size: ${landscape ? paper.cssLandscape : paper.css}; margin: 8mm; } @media print { body { background: white; } }
           .rpt th, .rpt td { border: 1px solid #cbd5e1; padding: 2px 4px; }
           .rpt th { background: #f1f5f9; font-size: 9px; text-transform: uppercase; letter-spacing: .03em; text-align: left; }
           .rpt td.n, .rpt th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

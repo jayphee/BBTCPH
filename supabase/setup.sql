@@ -1346,3 +1346,9 @@ where late_tiers = '[{"from":15,"to":30,"amount":50},{"from":31,"to":60,"amount"
 -- Tax exemption now follows the day rate (minimum wage earners, set in Settings); the manual switch is retired.
 -- Safe to run more than once.
 update public.employees set tax_exempt = false where tax_exempt;
+
+-- ===== supabase/migrations/0018_paper_size.sql =====
+-- Paper size for all printing: short (8.5 x 11 in) or long (8.5 x 13 in). Safe to run more than once.
+alter table public.app_settings add column if not exists paper_size text not null default 'short';
+alter table public.app_settings drop constraint if exists app_settings_paper_size_check;
+alter table public.app_settings add constraint app_settings_paper_size_check check (paper_size in ('short', 'long'));

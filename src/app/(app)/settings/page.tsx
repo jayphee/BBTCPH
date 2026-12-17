@@ -1,5 +1,6 @@
 import { currentAdmin } from "@/lib/supabase/server";
 import { DEFAULT_RATES, parseLateTiers, ratesFromSettings } from "@/lib/payroll";
+import { PAPER, paperOf } from "@/lib/paper";
 import { confirmUser, createUser, sendPasswordReset, resetRates, saveBranches, saveMyProfile, saveRates, setRole, setUserBranch } from "./actions";
 import LockNote from "@/components/LockNote";
 import SignaturePad from "@/components/SignaturePad";
@@ -179,7 +180,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           </p>
         </section>
         <section className="card grid gap-3 sm:grid-cols-4">
-          <h2 className="h2 sm:col-span-4">Payslip and security</h2>
+          <h2 className="h2 sm:col-span-4">Printing and security</h2>
+          <div>
+            <label className="label" htmlFor="paper_size">Paper size for printing</label>
+            <select className="input" id="paper_size" name="paper_size" defaultValue={paperOf(settings?.paper_size)} disabled={ro}>
+              <option value="short">{PAPER.short.label}</option>
+              <option value="long">{PAPER.long.label}</option>
+            </select>
+            {ro ? <LockNote /> : <p className="mt-0.5 text-xs text-slate-400">Used by payslips, 201 files, memos and reports</p>}
+          </div>
           <div>
             <label className="label" htmlFor="payment_mode">Mode of payment printed on payslips</label>
             <input className="input" id="payment_mode" name="payment_mode" defaultValue={settings?.payment_mode ?? "Cash"} disabled={ro} />

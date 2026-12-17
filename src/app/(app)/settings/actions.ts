@@ -16,6 +16,7 @@ export async function saveRates(formData: FormData) {
   for (const k of PERCENT) row[k] = Number(formData.get(k)) / 100;
   for (const k of AMOUNT) row[k] = Number(formData.get(k));
   row.payment_mode = String(formData.get("payment_mode") || "Cash");
+  if (formData.has("paper_size")) row.paper_size = formData.get("paper_size") === "long" ? "long" : "short";
   const month = Number(formData.get("thirteenth_month_month"));
   const cutoff = Number(formData.get("thirteenth_month_cutoff"));
   if (month >= 1 && month <= 12) row.thirteenth_month_month = month;

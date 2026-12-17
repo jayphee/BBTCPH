@@ -5,6 +5,7 @@ import type { PayrollRun, Payslip } from "@/lib/types";
 import { round2 } from "@/lib/payroll";
 import PrintButton from "./PrintButton";
 import Logo from "@/components/Logo";
+import { getPaper } from "@/lib/paper";
 
 const COMPANY = process.env.NEXT_PUBLIC_COMPANY_NAME || "BTTC";
 
@@ -30,17 +31,20 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
   ]);
   const branch = (branchData ?? null) as BranchInfo | null;
   const mode = settings?.payment_mode ?? "Cash";
+  const paper = await getPaper(supabase);
+  // Two copies per page: each half of the printable height (paper height less 20mm of margins).
+  const half = Math.floor((paper.heightMm - 20) / 2) - 1;
   let q = supabase.from("payslips").select("*").eq("payroll_run_id", id);
   if (employee) q = q.eq("employee_id", String(employee));
   const { data } = await q;
   const slips = ((data ?? []) as Payslip[]).sort((a, b) => a.employee_snapshot.name.localeCompare(b.employee_snapshot.name));
 
   return (
-    <div className="mx-auto max-w-[210mm] bg-white print:max-w-none">
-      <style>{`@page { size: A4; margin: 10mm; } @media print { body { background: white; } }`}</style>
+    <div className="mx-auto max-w-[216mm] bg-white print:max-w-none">
+      <style>{`@page { size: ${paper.css}; margin: 10mm; } @media print { body { background: white; } .slip { height: ${half}mm; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">
-          {slips.length} payslip{slips.length === 1 ? "" : "s"}. Each prints on one A4 page: employee&apos;s copy on top,
+          {slips.length} payslip{slips.length === 1 ? "" : "s"}. Each prints on one {paper.label} page: employee&apos;s copy on top,
           company&apos;s copy below. Cut along the dashed line.
         </p>
         <PrintButton />
@@ -106,7 +110,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
   const keep = ([, v]: [string, number], i: number) => v !== 0 || (i === 0 && !t);
 
   return (
-    <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black print:h-[138mm]">
+    <section className="break-inside-avoid border-b border-dashed border-slate-400 p-4 text-[11px] leading-tight text-black slip">
       <div className="mb-2 flex items-start justify-between border-b border-black pb-1">
         <div>
           <Logo className="h-9" />

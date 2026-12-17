@@ -4,6 +4,7 @@ import { formatDate, money, runTitle } from "@/lib/format";
 import { round2 } from "@/lib/payroll";
 import type { PayrollRun, Payslip } from "@/lib/types";
 import ReportShell from "@/components/ReportShell";
+import { paperOf } from "@/lib/paper";
 import type { BranchInfo } from "@/components/DocHeader";
 
 type D = Payslip["details"];
@@ -41,10 +42,11 @@ export default async function Tally({ params }: PageProps<"/print/tally/[id]">) 
   };
   const approved = r.status === "finalized" || r.status === "paid";
 
+  const { data: paperRow } = await supabase.from("app_settings").select("paper_size").maybeSingle();
   return (
-    <ReportShell branch={branch as BranchInfo} landscape title="PAYROLL TALLY"
+    <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branch as BranchInfo} landscape title="PAYROLL TALLY"
       subtitle={<>{runTitle(r)} · Pay date {formatDate(r.pay_date)} · {slips.length} employee{slips.length === 1 ? "" : "s"}{!approved && <b className="text-red-700"> · NOT YET APPROVED</b>}</>}
-      preparedBy={{ ...profile, email }} note="Payroll tally for this cutoff. Prints on A4 landscape.">
+      preparedBy={{ ...profile, email }} note="Payroll tally for this cutoff. Prints landscape.">
       <table className="rpt w-full border-collapse text-[10px]">
         <thead>
           <tr><th>#</th><th>Employee</th><th className="n">Days</th>{COLS.map((c) => <th key={c.label} className="n">{c.label}</th>)}<th>Signature</th></tr>

@@ -6,6 +6,7 @@ import type { Employee } from "@/lib/types";
 import DocHeader, { type BranchInfo } from "@/components/DocHeader";
 import PrintButton from "@/app/print/[id]/PrintButton";
 import { signedDate } from "@/lib/memos";
+import { getPaper } from "@/lib/paper";
 
 function Field({ label, value, span = 1 }: { label: string; value: React.ReactNode; span?: 1 | 2 | 3 | 4 }) {
   const cls = { 1: "", 2: "col-span-2", 3: "col-span-3", 4: "col-span-4" }[span];
@@ -43,20 +44,21 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
     supabase.from("employee_media").select("photo, signature, signature_date").eq("employee_id", id).maybeSingle(),
     supabase.from("branches").select("name, address, tin").eq("id", e.branch_id).maybeSingle(),
   ]);
+  const paper = await getPaper(supabase);
 
   return (
-    <div className="mx-auto max-w-[210mm] bg-white text-black print:max-w-none">
-      <style>{`@page { size: A4; margin: 10mm; } @media print { body { background: white; } }`}</style>
+    <div className="mx-auto max-w-[216mm] bg-white text-black print:max-w-none">
+      <style>{`@page { size: ${paper.css}; margin: 10mm; } @media print { body { background: white; } .one-page { height: ${Math.floor(paper.heightMm - 22)}mm; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">
-          201 file of {employeeName(e)}. Prints on one A4 page, verified by you{profile.name ? ` (${profile.name})` : ""} with today&apos;s date.
+          201 file of {employeeName(e)}. Prints on one {paper.label} page, verified by you{profile.name ? ` (${profile.name})` : ""} with today&apos;s date.
           {!profile.signature && <> Add your name and signature in <a className="link" href="/settings">Settings</a> to sign it.</>}
         </p>
         <PrintButton />
       </div>
 
-      {/* Fixed to one A4 page (297mm less 20mm margins): long text is clipped, signatures stay at the bottom. */}
-      <div className="flex flex-col p-6 print:h-[275mm] print:overflow-hidden print:p-0">
+      {/* Fixed to one page (paper height less margins): long text is clipped, signatures stay at the bottom. */}
+      <div className="one-page flex flex-col p-6 print:overflow-hidden print:p-0">
         <div className="min-h-0 flex-1 overflow-hidden">
         <DocHeader branch={branch as BranchInfo} title="EMPLOYEE 201 FILE" />
 
