@@ -17,7 +17,7 @@ function Field({ label, value, wide }: { label: string; value: React.ReactNode; 
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mb-3 break-inside-avoid">
+    <section className="mb-2 break-inside-avoid">
       <h2 className="mb-1 bg-red-700 px-2 py-0.5 text-[11px] font-bold uppercase tracking-widest text-white">{title}</h2>
       <div className="grid grid-cols-2 border-x border-t border-slate-300">{children}</div>
     </section>
@@ -44,7 +44,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
 
   return (
     <div className="mx-auto max-w-[210mm] bg-white text-black print:max-w-none">
-      <style>{`@page { size: A4; margin: 12mm; } @media print { body { background: white; } }`}</style>
+      <style>{`@page { size: A4; margin: 10mm; } @media print { body { background: white; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">201 file of {employeeName(e)}. Prints on one A4 page.</p>
         <PrintButton />
@@ -105,7 +105,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
           </Section>
         )}
 
-        <p className="mt-4 text-[10px] italic text-slate-600">
+        <p className="mt-3 text-[10px] italic text-slate-600">
           I certify that the information above is true and correct, and I will inform the company of any changes.
         </p>
         <div className="mt-2 grid grid-cols-2 gap-10 text-center text-[11px]">
@@ -123,7 +123,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
             <div>Verified by (HR / Manager)</div>
           </div>
         </div>
-        <div className="mt-6 text-right text-[9px] text-slate-400">Printed {formatDate(todayPH())}</div>
+        <div className="mt-2 text-right text-[9px] text-slate-400">Printed {formatDate(todayPH())}</div>
       </div>
     </div>
   );
