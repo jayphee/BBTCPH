@@ -45,6 +45,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
     basic: total((s) => s.details.basicPay),
+    absent: total((s) => s.details.absenceDeduction + s.details.lateUndertimeDeduction + (s.details.notEmployedDeduction ?? 0)),
     gross: total((s) => s.details.grossPay),
     sssEe: total((s) => s.details.sss.employee), sssEr: total((s) => s.details.sss.employer + s.details.sss.ec),
     phEe: total((s) => s.details.philhealth.employee), phEr: total((s) => s.details.philhealth.employer),
@@ -68,7 +69,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {printable && <Link className="btn" href={`/print/${id}`} target="_blank">Print all payslips</Link>}
-          <Link className="btn-secondary" href={`/print/tally/${id}`} target="_blank">Print tally</Link>
+          <Link className="btn-secondary" href={`/print/tally/${id}`} target="_blank">Print summary</Link>
           {draft && <form action={recompute.bind(null, id)}><button className="btn-secondary">Recompute</button></form>}
           {draft && !isSuper && <form action={submitRun.bind(null, id)}><button className="btn">Submit for approval</button></form>}
           {isSuper && (draft || run.status === "submitted") && (
@@ -175,8 +176,8 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
-              <th>Employee</th><th className="num">Basic</th><th className="num">Absent/late</th><th className="num">OT/ND/holiday</th>
-              <th className="num">Allowances</th><th className="num">Gross</th><th className="num">SSS</th><th className="num">PhilHealth</th>
+              <th>Employee</th><th className="num">Gross salary</th><th className="num">Absent/late</th><th className="num">Net salary</th>
+              <th className="num">OT/ND/holiday</th><th className="num">Allowances</th><th className="num">Total earnings</th><th className="num">SSS</th><th className="num">PhilHealth</th>
               <th className="num">Pag-IBIG</th><th className="num">Tax</th><th className="num">Loans/other</th><th className="num">Net pay</th><th />
             </tr>
           </thead>
@@ -188,6 +189,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                   <td>{s.employee_snapshot.name}</td>
                   <td className="num">{money(d.basicPay)}</td>
                   <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)))}</td>
+                  <td className="num font-medium">{money(round2(d.basicPay - (d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0))))}</td>
                   <td className="num">{money(d.overtimePay + d.nightDiffPay + d.holidayRestDayPremium)}</td>
                   <td className="num">{money(d.taxableAllowances + d.nonTaxableAllowances)}</td>
                   <td className="num font-medium">{money(d.grossPay)}</td>
@@ -210,12 +212,13 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                 </tr>
               );
             })}
-            {!slips.length && <tr><td colSpan={13} className="text-slate-500">No employees in this period.</td></tr>}
+            {!slips.length && <tr><td colSpan={14} className="text-slate-500">No employees in this period.</td></tr>}
           </tbody>
           <tfoot className="font-semibold">
             <tr>
               <td className="px-2 py-2">Total ({slips.length})</td>
-              <td className="num px-2">{money(T.basic)}</td><td /><td /><td />
+              <td className="num px-2">{money(T.basic)}</td><td className="num px-2">{money(-T.absent)}</td>
+              <td className="num px-2">{money(round2(T.basic - T.absent))}</td><td /><td />
               <td className="num px-2">{money(T.gross)}</td><td className="num px-2">{money(T.sssEe)}</td>
               <td className="num px-2">{money(T.phEe)}</td><td className="num px-2">{money(T.piEe)}</td>
               <td className="num px-2">{money(T.tax)}</td><td className="num px-2">{money(T.other)}</td>

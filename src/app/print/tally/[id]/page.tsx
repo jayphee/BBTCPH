@@ -9,13 +9,15 @@ import type { BranchInfo } from "@/components/DocHeader";
 
 type D = Payslip["details"];
 const COLS: { label: string; get: (d: D) => number }[] = [
-  { label: "Basic", get: (d) => d.basicPay - (d.notEmployedDeduction ?? 0) - d.absenceDeduction },
+  { label: "Gross salary", get: (d) => d.basicPay },
+  { label: "Absent", get: (d) => -((d.notEmployedDeduction ?? 0) + d.absenceDeduction) },
   { label: "Late", get: (d) => -(d.lateFines ?? (d.undertimeDeduction == null ? d.lateUndertimeDeduction : 0)) },
   { label: "Undertime", get: (d) => -(d.undertimeDeduction ?? 0) },
+  { label: "Net salary", get: (d) => d.basicPay - (d.notEmployedDeduction ?? 0) - d.absenceDeduction - d.lateUndertimeDeduction },
   { label: "OT", get: (d) => d.overtimePay },
   { label: "Holiday / RD / ND", get: (d) => d.holidayRestDayPremium + d.nightDiffPay },
   { label: "Allowances / 13th", get: (d) => d.taxableAllowances + d.nonTaxableAllowances },
-  { label: "Gross", get: (d) => d.grossPay },
+  { label: "Total earnings", get: (d) => d.grossPay },
   { label: "SSS", get: (d) => d.sss.employee },
   { label: "PhilHealth", get: (d) => d.philhealth.employee },
   { label: "Pag-IBIG", get: (d) => d.pagibig.employee },
@@ -24,7 +26,7 @@ const COLS: { label: string; get: (d: D) => number }[] = [
   { label: "Net pay", get: (d) => d.netPay },
 ];
 
-/** Payslip tally for one cutoff: every employee's pay on one sheet, with totals. */
+/** Payroll summary for one cutoff: every employee's pay on one sheet, with totals. */
 export default async function Tally({ params }: PageProps<"/print/tally/[id]">) {
   const { id } = await params;
   const { supabase, profile, email } = await currentAdmin();
@@ -44,9 +46,9 @@ export default async function Tally({ params }: PageProps<"/print/tally/[id]">) 
 
   const { data: paperRow } = await supabase.from("app_settings").select("paper_size").maybeSingle();
   return (
-    <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branch as BranchInfo} landscape title="PAYROLL TALLY"
+    <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branch as BranchInfo} landscape title="PAYROLL SUMMARY"
       subtitle={<>{runTitle(r)} · Pay date {formatDate(r.pay_date)} · {slips.length} employee{slips.length === 1 ? "" : "s"}{!approved && <b className="text-red-700"> · NOT YET APPROVED</b>}</>}
-      preparedBy={{ ...profile, email }} note="Payroll tally for this cutoff. Prints landscape.">
+      preparedBy={{ ...profile, email }} note="Payroll summary for this cutoff. Prints landscape.">
       <table className="rpt w-full border-collapse text-[10px]">
         <thead>
           <tr><th>#</th><th>Employee</th><th className="n">Days</th>{COLS.map((c) => <th key={c.label} className="n">{c.label}</th>)}<th>Signature</th></tr>
@@ -57,7 +59,7 @@ export default async function Tally({ params }: PageProps<"/print/tally/[id]">) 
               <td>{i + 1}</td>
               <td className="whitespace-nowrap">{s.employee_snapshot.name}<span className="text-slate-500"> ({s.employee_snapshot.employee_no})</span></td>
               <td className="n">{round2((s.details.regularHours ?? 0) / 8)}</td>
-              {COLS.map((c) => <td key={c.label} className={`n ${c.label === "Net pay" || c.label === "Gross" ? "font-semibold" : ""}`}>{money(c.get(s.details))}</td>)}
+              {COLS.map((c) => <td key={c.label} className={`n ${c.label === "Net pay" || c.label === "Total earnings" || c.label === "Net salary" ? "font-semibold" : ""}`}>{money(c.get(s.details))}</td>)}
               <td className="w-20" />
             </tr>
           ))}

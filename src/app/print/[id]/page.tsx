@@ -98,9 +98,9 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
   ];
   const deductions: [string, number][] = t ? d.deductionItems.map((i): [string, number] => [i.label, i.amount]) : [
     ...(d.contributionBase === 0
-      ? [["SSS / PhilHealth / Pag-IBIG: deducted on the 30th", 0] as [string, number]]
+      ? [["SSS / PhilHealth / Pag-IBIG / tax: deducted on the 30th", 0] as [string, number]]
       : [
-          [d.contributionBase ? `SSS (month's basic ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
+          [d.contributionBase ? `SSS (month's net salary ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
           ["PhilHealth", d.philhealth.employee] as [string, number],
           ["Pag-IBIG", d.pagibig.employee] as [string, number],
         ]),
@@ -145,7 +145,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
         <div>
           <div className="mb-1 font-semibold uppercase">Earnings</div>
           {earnings.filter(keep).map(([l, v]) => <Row key={l} label={l} value={v} />)}
-          <Row label="Gross pay" value={d.grossPay} bold />
+          <Row label="Total earnings" value={d.grossPay} bold />
         </div>
         <div>
           <div className="mb-1 font-semibold uppercase">Deductions</div>

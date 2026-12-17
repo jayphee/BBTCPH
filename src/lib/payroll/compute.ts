@@ -78,11 +78,13 @@ export interface PayslipInput {
    */
   lateTiers?: LateTier[];
   /**
-   * When given, SSS, PhilHealth and Pag-IBIG are deducted in full on the 2nd cutoff only, based on the whole month's
-   * basic pay (the 1st cutoff's basic pay, priorBasic, plus this cutoff's). Nothing is deducted on the 1st cutoff.
-   * When left out, the monthly amounts are split across both paydays.
+   * When given, SSS, PhilHealth, Pag-IBIG and withholding tax are deducted in full on the 2nd cutoff only.
+   * Contributions are based on the month's net salary (gross salary less absences, late and undertime) of both
+   * cutoffs: priorNetSalary (1st cutoff) plus this cutoff's. Tax is on the month's taxable pay of both cutoffs
+   * (priorTaxable plus this cutoff's) less the month's contributions, using the monthly table.
+   * Nothing is deducted on the 1st cutoff. When left out, the monthly amounts are split across both paydays.
    */
-  monthlyContributions?: { priorBasic: number };
+  monthlyContributions?: { priorNetSalary: number; priorTaxable?: number };
 }
 
 export interface LateTier {
@@ -130,6 +132,8 @@ export interface PayslipResult {
   undertimeDeduction?: number;
   /** Whole-month contributions: the month's basic pay they were based on (2nd cutoff), 0 on the 1st cutoff. */
   contributionBase?: number;
+  /** Pay subject to withholding tax before contributions (whole-month mode adds the 1st cutoff's). */
+  taxablePay?: number;
   /** Basic pay actually earned (after absences, late and proration). Used for 13th month pay. */
   basicEarned: number;
   holidayRestDayPremium: number;
@@ -304,7 +308,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
   const mc = input.monthlyContributions;
   const base = mc
-    ? round2(mc.priorBasic + basicPay)
+    ? round2(mc.priorNetSalary + basicEarned)
     : isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
   const none = mc ? cutoff === 1 || base <= 0 : isHourly ? basicPay <= 0 : employedShare <= 0;
   const rates = input.rates ?? DEFAULT_RATES;
@@ -319,10 +323,20 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   const piShare = { employee: share(piM.employee), employer: share(piM.employer) };
 
   const employeeContributions = round2(sssShare.employee + phShare.employee + piShare.employee);
-  const taxableIncome = emp.minimumWageEarner
+  // Taxable pay before contributions. Minimum wage earners: only taxable allowances.
+  const taxablePay = emp.minimumWageEarner
     ? Math.max(0, round2(taxableAllowances))
-    : Math.max(0, round2(grossPay - nonTaxableAllowances - employeeContributions));
-  const withholdingTax = emp.taxExempt ? 0 : withholdingTaxSemiMonthly(taxableIncome);
+    : Math.max(0, round2(grossPay - nonTaxableAllowances));
+  let taxableIncome: number;
+  let withholdingTax: number;
+  if (mc) {
+    // Whole-month mode: tax on the 2nd cutoff only, on both cutoffs' taxable pay, monthly table.
+    taxableIncome = cutoff === 1 ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
+    withholdingTax = emp.taxExempt || cutoff === 1 ? 0 : round2(2 * withholdingTaxSemiMonthly(taxableIncome / 2));
+  } else {
+    taxableIncome = Math.max(0, round2(taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
+    withholdingTax = emp.taxExempt ? 0 : withholdingTaxSemiMonthly(taxableIncome);
+  }
   const otherDeductions = sum(input.otherDeductions);
   const totalDeductions = round2(employeeContributions + withholdingTax + otherDeductions);
 
@@ -339,6 +353,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     lateUndertimeMinutes,
     lateUndertimeDeduction,
     ...(mc ? { contributionBase: cutoff === 2 ? base : 0 } : {}),
+    taxablePay,
     ...(tiers ? { lateCount, lateFines: round2(lateFines), undertimeHours: round2(shortHours), undertimeDeduction } : {}),
     basicEarned,
     holidayRestDayPremium,

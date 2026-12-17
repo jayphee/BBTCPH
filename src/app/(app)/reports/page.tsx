@@ -42,7 +42,7 @@ export default async function ReportsPage() {
       </div>
 
       <section className="card space-y-3">
-        <h2 className="h2">Payslip tally per cutoff</h2>
+        <h2 className="h2">Payroll summary per cutoff</h2>
         <p className="text-sm text-slate-600">Every employee&apos;s pay for one payday on one sheet, with totals and the employer share.</p>
         <table className="table">
           <thead><tr><th>Period</th><th>Pay date</th><th>Status</th><th /></tr></thead>
@@ -50,7 +50,7 @@ export default async function ReportsPage() {
             {runs.map((r) => (
               <tr key={r.id}>
                 <td>{runTitle(r)}</td><td>{formatDate(r.pay_date)}</td><td><StatusBadge status={r.status} /></td>
-                <td className="text-right"><Link className="btn-secondary py-1" href={`/print/tally/${r.id}`} target="_blank">Print tally</Link></td>
+                <td className="text-right"><Link className="btn-secondary py-1" href={`/print/tally/${r.id}`} target="_blank">Print summary</Link></td>
               </tr>
             ))}
             {!runs.length && <tr><td colSpan={4} className="text-slate-500">No payrolls yet.</td></tr>}

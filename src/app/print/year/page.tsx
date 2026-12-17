@@ -12,7 +12,7 @@ const thirteenth = (d: D) =>
   [...(d.taxableAllowanceItems ?? []), ...(d.nonTaxableAllowanceItems ?? [])]
     .filter((i) => i.label.startsWith("13th month")).reduce((t, i) => t + i.amount, 0);
 const COLS: { label: string; get: (d: D) => number }[] = [
-  { label: "Gross pay", get: (d) => d.grossPay },
+  { label: "Total earnings", get: (d) => d.grossPay },
   { label: "OT pay", get: (d) => d.overtimePay },
   { label: "13th month", get: thirteenth },
   { label: "SSS", get: (d) => d.sss.employee },

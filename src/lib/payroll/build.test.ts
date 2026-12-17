@@ -164,16 +164,37 @@ describe("contributions on the 2nd cutoff only, from the whole month", () => {
   const base = { employee: e, holidays: [], deductions: [], adjustments: [], overtime: [] };
   it("takes nothing on the 1st cutoff", () => {
     const d = buildPayslip({ ...base, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
-      attendance: [day("2027-01-04")], priorBasic: new Map() }).details;
+      attendance: [day("2027-01-04")], prior: new Map() }).details;
     expect(d.sss.employee + d.philhealth.employee + d.pagibig.employee).toBe(0);
     expect(d.contributionBase).toBe(0);
   });
-  it("takes the full month on the 2nd cutoff, based on both cutoffs' basic pay", () => {
+  it("takes the full month on the 2nd cutoff, based on both cutoffs' net salary", () => {
     const d = buildPayslip({ ...base, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
-      attendance: [day("2027-01-18")], priorBasic: new Map([["e1", 6_240]]) }).details;
+      attendance: [day("2027-01-18")], prior: new Map([["e1", { netSalary: 6_240, taxable: 6_240 }]]) }).details;
     expect(d.contributionBase).toBe(6_720); // 6,240 + 480
     expect(d.sss.employee).toBe(325); // MSC 6,500 x 5%
     expect(d.philhealth.employee).toBe(250); // 10,000 floor x 5% / 2
     expect(d.pagibig.employee).toBe(134.4); // 6,720 x 2%
+  });
+  it("subtracts late and undertime from the net salary used as the base", () => {
+    const late = { ...day("2027-01-18"), time_in: "07:45:00", time_out: "16:30:00" }; // late 15 min (P50), 1 hr short (P60)
+    const d = buildPayslip({ ...base, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
+      attendance: [late], prior: new Map([["e1", { netSalary: 6_240, taxable: 6_240 }]]) }).details;
+    expect(d.lateUndertimeDeduction).toBe(110);
+    expect(d.contributionBase).toBe(6_610); // 6,240 + 480 - 110
+  });
+  it("withholds tax on the 2nd cutoff from the whole month, monthly table", () => {
+    const rich = { ...e, daily_rate: 2_000 } as unknown as Employee;
+    const days = ["2027-01-18", "2027-01-19", "2027-01-20", "2027-01-21", "2027-01-22", "2027-01-25", "2027-01-26",
+      "2027-01-27", "2027-01-28", "2027-01-29", "2027-01-30"].map(day); // 11 days x 2,000 = 22,000
+    const first = buildPayslip({ ...base, employee: rich, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      attendance: [day("2027-01-05")], prior: new Map() }).details;
+    expect(first.withholdingTax).toBe(0);
+    const d = buildPayslip({ ...base, employee: rich, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
+      attendance: days, prior: new Map([["e1", { netSalary: 20_000, taxable: 20_000 }]]) }).details;
+    const ee = d.sss.employee + d.philhealth.employee + d.pagibig.employee;
+    expect(d.taxableIncome).toBeCloseTo(42_000 - ee, 2);
+    // Monthly table: 1,875 + 20% over 33,333 (semi-monthly 937.50 + 20% over 16,667, doubled)
+    expect(d.withholdingTax).toBeCloseTo(2 * (937.5 + ((42_000 - ee) / 2 - 16_667) * 0.2), 1);
   });
 });
