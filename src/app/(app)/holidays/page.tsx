@@ -6,6 +6,7 @@ import HolidayRequestCard, { HOLIDAY_TYPE_LABEL } from "@/components/HolidayRequ
 import { HOLIDAY_SOURCE } from "@/lib/holidayImport";
 import { bulkHolidays, deleteHoliday, importHolidays, saveHoliday } from "./actions";
 import SelectAll from "./SelectAll";
+import YearPicker from "./YearPicker";
 
 function HolidayFields({ h, year }: { h?: Holiday; year: number }) {
   return (
@@ -66,15 +67,7 @@ export default async function HolidaysPage({ searchParams }: PageProps<"/holiday
       )}
 
       <div className="flex flex-wrap items-end gap-3">
-        <form className="flex items-end gap-2">
-          <div>
-            <label className="label" htmlFor="year">Year</label>
-            <select className="input" id="year" name="year" defaultValue={year}>
-              {years.map((v) => <option key={v} value={v}>{v}</option>)}
-            </select>
-          </div>
-          <button className="btn-secondary">Show</button>
-        </form>
+        <YearPicker key={year} year={year} years={years} />
         <form action={importHolidays}>
           <input type="hidden" name="year" value={year} />
           <button className="btn" title={`Source: ${HOLIDAY_SOURCE.name}`}>Get {year} Philippine holidays online</button>
