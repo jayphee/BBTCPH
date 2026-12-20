@@ -86,7 +86,7 @@ export interface PayslipInput {
    * (priorTaxable plus this cutoff's) less the month's contributions, using the monthly table.
    * Nothing is deducted on the 1st cutoff. When left out, the monthly amounts are split across both paydays.
    */
-  monthlyContributions?: { priorNetSalary: number; priorTaxable?: number };
+  monthlyContributions?: { priorNetSalary: number; priorTaxable?: number; final?: boolean };
 }
 
 export interface LateTier {
@@ -309,10 +309,12 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   // Hourly-paid: the monthly basis is this period's basic pay times two (two paydays a month).
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
   const mc = input.monthlyContributions;
+  // Whole-month mode skips the 1st cutoff, except for a final payslip: there is no 2nd-cutoff payslip that month.
+  const skipNow = cutoff === 1 && !mc?.final;
   const base = mc
     ? round2(mc.priorNetSalary + basicEarned)
     : isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
-  const none = mc ? cutoff === 1 || base <= 0 : isHourly ? basicPay <= 0 : employedShare <= 0;
+  const none = mc ? skipNow || base <= 0 : isHourly ? basicPay <= 0 : employedShare <= 0;
   const rates = input.rates ?? DEFAULT_RATES;
   const sssM = emp.noSss || none ? { employee: 0, employer: 0, ec: 0, msc: 0 } : sss(base, rates);
   const phM = emp.noPhilhealth || none ? { employee: 0, employer: 0 } : philhealth(base, rates);
@@ -333,8 +335,8 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   let withholdingTax: number;
   if (mc) {
     // Whole-month mode: tax on the 2nd cutoff only, on both cutoffs' taxable pay, monthly table.
-    taxableIncome = cutoff === 1 ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
-    withholdingTax = emp.taxExempt || cutoff === 1 ? 0 : withholdingTaxMonthly(taxableIncome);
+    taxableIncome = skipNow ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
+    withholdingTax = emp.taxExempt || skipNow ? 0 : withholdingTaxMonthly(taxableIncome);
   } else {
     taxableIncome = Math.max(0, round2(taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
     withholdingTax = emp.taxExempt ? 0 : withholdingTaxSemiMonthly(taxableIncome);
@@ -354,7 +356,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     absenceDeduction,
     lateUndertimeMinutes,
     lateUndertimeDeduction,
-    ...(mc ? { contributionBase: cutoff === 2 ? base : 0 } : {}),
+    ...(mc ? { contributionBase: skipNow ? 0 : base } : {}),
     taxablePay,
     ...(tiers ? { lateCount, lateFines: round2(lateFines), undertimeHours: round2(shortHours), undertimeDeduction } : {}),
     basicEarned,

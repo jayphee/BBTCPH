@@ -168,6 +168,14 @@ describe("contributions on the 2nd cutoff only, from the whole month", () => {
     expect(d.sss.employee + d.philhealth.employee + d.pagibig.employee).toBe(0);
     expect(d.contributionBase).toBe(0);
   });
+  it("takes the month's contributions on a final payslip that falls on the 1st cutoff", () => {
+    const leaving = { ...e, status: "terminated", separation_date: "2027-01-05" } as typeof e;
+    const d = buildPayslip({ ...base, employee: leaving, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      attendance: [day("2027-01-04"), day("2027-01-05")], prior: new Map() }).details;
+    expect(d.contributionBase).toBe(960);
+    expect(d.sss.employee).toBeGreaterThan(0);
+    expect(d.philhealth.employee).toBe(250); // floor
+  });
   it("takes the full month on the 2nd cutoff, based on both cutoffs' net salary", () => {
     const d = buildPayslip({ ...base, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
       attendance: [day("2027-01-18")], prior: new Map([["e1", { netSalary: 6_240, taxable: 6_240 }]]) }).details;

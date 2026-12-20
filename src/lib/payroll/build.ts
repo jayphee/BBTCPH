@@ -170,7 +170,13 @@ export function buildPayslip(args: {
     rates: args.rates,
     lateTiers: args.lateTiers ?? DEFAULT_LATE_TIERS,
     monthlyContributions: args.prior
-      ? { priorNetSalary: args.prior.get(e.id)?.netSalary ?? 0, priorTaxable: args.prior.get(e.id)?.taxable ?? 0 }
+      ? {
+          priorNetSalary: args.prior.get(e.id)?.netSalary ?? 0,
+          priorTaxable: args.prior.get(e.id)?.taxable ?? 0,
+          // Last payslip of someone leaving: take the month's contributions and tax now.
+          final: (e.status === "terminated" || e.status === "separated") && !!e.separation_date
+            && e.separation_date >= run.period_start && e.separation_date <= run.period_end,
+        }
       : undefined,
     overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
   });
