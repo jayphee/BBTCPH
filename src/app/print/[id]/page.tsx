@@ -73,15 +73,13 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
   const d = slip.details;
   const e = slip.employee_snapshot;
   const t = d.thirteenth;
-  const earnings: [string, number][] = t ? [
-    [`13th month pay (₱${money(t.basicTotal)} basic ÷ 12)`, t.amount],
-  ] : [
+  // Order on the slip: gross salary, absent/late/undertime, net salary subtotal, then holiday pay, OT and the rest.
+  const salary: [string, number][] = t ? [] : [
     d.payBasis === "hourly"
       ? (d.lateFines != null
-          ? [`Regular pay (${round2(d.regularHours / 8)} days × ${money(d.rates.daily)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))]
-          : [`Regular pay (${d.regularHours} hrs × ${money(d.rates.hourly)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))])
-      : ["Basic pay (semi-monthly)", d.basicPay],
-    ["Holiday / paid leave (not worked)", d.paidNotWorked ?? 0],
+          ? [`Gross salary (${round2(d.regularHours / 8)} days × ${money(d.rates.daily)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))]
+          : [`Gross salary (${d.regularHours} hrs × ${money(d.rates.hourly)})`, round2(d.basicPay - (d.paidNotWorked ?? 0))])
+      : ["Gross salary (semi-monthly)", round2(d.basicPay - (d.paidNotWorked ?? 0))],
     [`Not yet employed / separated (${d.notEmployedDays ?? 0} day${d.notEmployedDays === 1 ? "" : "s"})`, -(d.notEmployedDeduction ?? 0)],
     [`Absences (${d.absenceDays} day${d.absenceDays === 1 ? "" : "s"})`, -d.absenceDeduction],
     ...(d.lateFines != null
@@ -90,6 +88,12 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
           [`Undertime (${d.undertimeHours ?? 0} hrs × ${money(d.rates.hourly)})`, -(d.undertimeDeduction ?? 0)] as [string, number],
         ]
       : [[`Late/undertime (${d.lateUndertimeMinutes} min)`, -d.lateUndertimeDeduction] as [string, number]]),
+  ];
+  const netSalary = round2(salary.reduce((sum, [, v]) => sum + v, 0));
+  const earnings: [string, number][] = t ? [
+    [`13th month pay (₱${money(t.basicTotal)} basic ÷ 12)`, t.amount],
+  ] : [
+    ["Holiday / paid leave (not worked)", d.paidNotWorked ?? 0],
     ["Holiday/rest day pay", d.holidayRestDayPremium],
     [`Overtime (${d.overtimeHours} hrs)`, d.overtimePay],
     [`Night differential (${d.nightDiffHours} hrs)`, d.nightDiffPay],
@@ -144,7 +148,11 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
       <div className="grid grid-cols-2 gap-6">
         <div>
           <div className="mb-1 font-semibold uppercase">Earnings</div>
-          {earnings.filter(keep).map(([l, v]) => <Row key={l} label={l} value={v} />)}
+          {!t && <>
+            {salary.filter(keep).map(([l, v]) => <Row key={l} label={l} value={v} />)}
+            <Row label="Net salary (subtotal)" value={netSalary} bold />
+          </>}
+          {earnings.filter(([, v]) => v !== 0 || t).map(([l, v]) => <Row key={l} label={l} value={v} />)}
           <Row label="Total earnings" value={d.grossPay} bold />
         </div>
         <div>
