@@ -49,7 +49,7 @@ export default async function Tally({ params }: PageProps<"/print/tally/[id]">) 
     <ReportShell paperSize={paperOf(paperRow?.paper_size)} branch={branch as BranchInfo} landscape title="PAYROLL SUMMARY"
       subtitle={<>{runTitle(r)} · Pay date {formatDate(r.pay_date)} · {slips.length} employee{slips.length === 1 ? "" : "s"}{!approved && <b className="text-red-700"> · NOT YET APPROVED</b>}</>}
       preparedBy={{ ...profile, email }} note="Payroll summary for this cutoff. Prints landscape.">
-      <table className="rpt w-full border-collapse text-[10px]">
+      <table className="rpt compact w-full border-collapse text-[8.5px]">
         <thead>
           <tr><th>#</th><th>Employee</th><th className="n">Days</th>{COLS.map((c) => <th key={c.label} className="n">{c.label}</th>)}<th>Signature</th></tr>
         </thead>
@@ -57,10 +57,10 @@ export default async function Tally({ params }: PageProps<"/print/tally/[id]">) 
           {slips.map((s, i) => (
             <tr key={s.id}>
               <td>{i + 1}</td>
-              <td className="whitespace-nowrap">{s.employee_snapshot.name}<span className="text-slate-500"> ({s.employee_snapshot.employee_no})</span></td>
+              <td className="min-w-[90px]">{s.employee_snapshot.name}<span className="text-slate-500"> ({s.employee_snapshot.employee_no})</span></td>
               <td className="n">{round2((s.details.regularHours ?? 0) / 8)}</td>
               {COLS.map((c) => <td key={c.label} className={`n ${c.label === "Net pay" || c.label === "Total earnings" || c.label === "Net salary" ? "font-semibold" : ""}`}>{money(c.get(s.details))}</td>)}
-              <td className="w-20" />
+              <td className="w-14 min-w-14" />
             </tr>
           ))}
           <tr className="font-bold">

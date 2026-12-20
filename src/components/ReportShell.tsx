@@ -16,8 +16,10 @@ export default function ReportShell({ branch, title, subtitle, landscape, childr
       <div className={`mx-auto bg-white text-black ${landscape ? (paperSize === "long" ? "max-w-[330mm]" : "max-w-[280mm]") : "max-w-[216mm]"} print:max-w-none`}>
         <style>{`@page { size: ${landscape ? paper.cssLandscape : paper.css}; margin: 8mm; } @media print { body { background: white; } }
           .rpt th, .rpt td { border: 1px solid #cbd5e1; padding: 2px 4px; }
-          .rpt th { background: #f1f5f9; font-size: 9px; text-transform: uppercase; letter-spacing: .03em; text-align: left; }
-          .rpt td.n, .rpt th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+          .rpt th { background: #f1f5f9; font-size: 9px; text-transform: uppercase; letter-spacing: .03em; text-align: left; vertical-align: bottom; }
+          .rpt td.n, .rpt th.n { text-align: right; font-variant-numeric: tabular-nums; }
+          .rpt td.n { white-space: nowrap; }
+          .rpt.compact th, .rpt.compact td { padding: 1px 3px; } .rpt.compact th { font-size: 7.5px; letter-spacing: 0; line-height: 1.15; }
           .rpt tr { break-inside: avoid; } .rpt thead { display: table-header-group; }`}</style>
         <div className="flex items-center justify-between gap-4 p-4 print:hidden">
           <div className="text-sm text-slate-600">{note}</div>
