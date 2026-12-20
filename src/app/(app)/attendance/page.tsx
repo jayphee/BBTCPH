@@ -50,7 +50,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
   const [missing, { data: recent }, { data: recentHol }, { data: allActive }] = await Promise.all([
     missingPunches(supabase, since, today),
     supabase.from("attendance").select("employee_id, date").gte("date", prev.start).lte("date", yesterday),
-    supabase.from("holidays").select("date").gte("date", prev.start).lte("date", yesterday),
+    supabase.from("holidays").select("date").eq("observed", true).gte("date", prev.start).lte("date", yesterday),
     supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date").neq("status", "inactive"),
   ]);
   const recorded = new Set((recent ?? []).map((r) => `${r.employee_id}|${r.date}`));
@@ -130,7 +130,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
         <span className="font-medium">{WEEKDAYS[wd]}, {formatDate(date)}</span>
         {holiday && (
           <span className="badge bg-amber-100 text-amber-800">
-            {holiday.name} ({holiday.type === "special" ? "special non-working" : holiday.type === "double" ? "double holiday" : "regular holiday"})
+            {holiday.name} ({holiday.type === "special" ? "special non-working" : holiday.type === "double" ? "double holiday" : "regular holiday"}){holiday.observed === false && " · not observed, ordinary working day"}
           </span>
         )}
       </div>

@@ -8,9 +8,10 @@ export const THIRTEENTH_MONTH_EXEMPT = 90_000;
  * 13th month pay paid inside a regular payroll: one twelfth of the basic salary earned in the year so far
  * (which prorates it automatically), split into its tax-free part and any taxable excess.
  */
-export function thirteenthMonthItems(basicEarnedThisYear: number) {
-  const amount = round2(Math.max(0, basicEarnedThisYear) / 12);
-  const exempt = Math.min(THIRTEENTH_MONTH_EXEMPT, amount);
+export function thirteenthMonthItems(basicEarnedThisYear: number, alreadyPaid = 0) {
+  // alreadyPaid: 13th month pay given earlier in the same year (e.g. a final pay after the December payout).
+  const amount = round2(Math.max(0, Math.max(0, basicEarnedThisYear) / 12 - alreadyPaid));
+  const exempt = Math.min(Math.max(0, THIRTEENTH_MONTH_EXEMPT - alreadyPaid), amount);
   const excess = round2(amount - exempt);
   return {
     amount,

@@ -21,7 +21,7 @@ export default async function Dashboard() {
     supabase.from("payroll_runs").select("*").order("period_start", { ascending: false }).limit(12),
     supabase.from("employee_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("deductions").select("*").eq("active", true),
-    supabase.from("holidays").select("*").gte("date", today).order("date").limit(4),
+    supabase.from("holidays").select("*").eq("observed", true).gte("date", today).order("date").limit(4),
     supabase.from("employee_logs").select("*").order("changed_at", { ascending: false }).limit(6),
     supabase.from("holiday_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("attendance_uploads").select("uploaded_at, uploaded_by, added").order("uploaded_at", { ascending: false }).limit(1),

@@ -26,7 +26,7 @@ export default function HolidayRequestCard({ r, isSuper, back }: { r: HolidayReq
         {r.action === "edit" && r.original_date && <span className="text-slate-500">{formatDate(r.original_date)} → </span>}
         {r.action === "remove"
           ? <span className="line-through">{d.date ? formatDate(d.date) : formatDate(r.original_date!)} {d.name}</span>
-          : <b>{formatDate(d.date!)} · {d.name} · {HOLIDAY_TYPE_LABEL[d.type ?? "regular"]}</b>}
+          : <b>{formatDate(d.date!)} · {d.name} · {HOLIDAY_TYPE_LABEL[d.type ?? "regular"]} · {d.observed === false ? "not observed (working day)" : "observed"}</b>}
       </p>
       {isSuper && (
         <div className="flex flex-wrap gap-2">

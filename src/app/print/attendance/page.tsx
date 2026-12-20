@@ -45,7 +45,7 @@ export default async function AttendanceReport({ searchParams }: PageProps<"/pri
   const [{ data: empData }, { data: attData }, { data: holData }, { data: otData }, { data: settings }, { data: branchInfo }] = await Promise.all([
     empQ,
     supabase.from("attendance").select("*").gte("date", from).lte("date", to).order("date"),
-    supabase.from("holidays").select("*").gte("date", from).lte("date", to),
+    supabase.from("holidays").select("*").eq("observed", true).gte("date", from).lte("date", to),
     supabase.from("overtime_requests").select("employee_id, date, hours, status").gte("date", from).lte("date", to),
     supabase.from("app_settings").select("late_tiers").maybeSingle(),
     supabase.from("branches").select("name, address, tin").eq("id", branch?.id ?? "").maybeSingle(),

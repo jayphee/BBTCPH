@@ -47,6 +47,8 @@ export interface Holiday {
   date: string;
   name: string;
   type: "regular" | "special" | "double";
+  /** false: not observed, so payroll treats it as an ordinary working day. */
+  observed: boolean;
 }
 
 export interface AttendanceRow {

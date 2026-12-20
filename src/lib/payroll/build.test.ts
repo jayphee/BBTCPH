@@ -34,7 +34,7 @@ describe("buildPayslip", () => {
     const { details, snapshot } = buildPayslip({
       employee: emp,
       run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
-      holidays: [{ date: "2027-01-01", name: "New Year", type: "regular" }],
+      holidays: [{ date: "2027-01-01", name: "New Year", type: "regular", observed: true }],
       attendance: [
         // Jan 1 2027 is a Friday (regular holiday), Jan 3 is a Sunday (rest day)
         { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
@@ -104,7 +104,7 @@ describe("hourly employee with time in / time out", () => {
     const { details } = buildPayslip({
       employee: hourlyEmp,
       run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
-      holidays: [{ date: "2027-01-01", name: "New Year", type: "regular" }],
+      holidays: [{ date: "2027-01-01", name: "New Year", type: "regular", observed: true }],
       attendance: [row("2027-01-04", "08:10:00", "19:00:00"), row("2027-01-05", "07:55:00", "17:00:00")],
       deductions: [], adjustments: [],
     });

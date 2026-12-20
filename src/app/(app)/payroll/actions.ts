@@ -108,18 +108,27 @@ async function thirteenthRows(supabase: Supabase, run: PayrollRun) {
 /** Basic salary each employee earned in this year's regular payrolls before the given run. */
 async function basicEarnedEarlierThisYear(supabase: Supabase, run: PayrollRun) {
   const year = run.period_start.slice(0, 4);
-  const { data: runs } = await supabase.from("payroll_runs").select("id").eq("kind", "regular")
+  const { data: runs } = await supabase.from("payroll_runs").select("id, kind")
     .gte("period_start", `${year}-01-01`).lt("period_start", run.period_start);
+  const regularIds = new Set((runs ?? []).filter((r) => r.kind === "regular").map((r) => r.id));
   const runIds = (runs ?? []).map((r) => r.id);
   const earned = new Map<string, number>();
-  if (!runIds.length) return earned;
-  const { data: slips } = await supabase.from("payslips").select("employee_id, details").in("payroll_run_id", runIds);
-  for (const s of (slips ?? []) as Pick<Payslip, "employee_id" | "details">[]) {
+  const paid13th = new Map<string, number>();
+  if (!runIds.length) return { earned, paid13th };
+  const { data: slips } = await supabase.from("payslips").select("employee_id, payroll_run_id, details").in("payroll_run_id", runIds);
+  for (const s of (slips ?? []) as Pick<Payslip, "employee_id" | "payroll_run_id" | "details">[]) {
     const d = s.details;
+    if (!regularIds.has(s.payroll_run_id)) {
+      paid13th.set(s.employee_id, (paid13th.get(s.employee_id) ?? 0) + Number(d.thirteenth?.amount ?? 0));
+      continue;
+    }
     const basic = d.basicEarned ?? d.basicPay - d.absenceDeduction - d.lateUndertimeDeduction;
     earned.set(s.employee_id, (earned.get(s.employee_id) ?? 0) + basic);
+    const got = [...(d.taxableAllowanceItems ?? []), ...(d.nonTaxableAllowanceItems ?? [])]
+      .filter((i) => i.label.startsWith("13th month")).reduce((t, i) => t + i.amount, 0);
+    if (got) paid13th.set(s.employee_id, (paid13th.get(s.employee_id) ?? 0) + got);
   }
-  return earned;
+  return { earned, paid13th };
 }
 
 /** (Re)computes every payslip in a draft run from the current employee, attendance and deduction data. */
@@ -132,7 +141,7 @@ async function generate(supabase: Supabase, runId: string) {
   const [emps, att, hol, ded, adj, settings, ot] = await Promise.all([
     supabase.from("employees").select("*"),
     supabase.from("attendance").select("*").gte("date", run.period_start).lte("date", run.period_end),
-    supabase.from("holidays").select("*").gte("date", run.period_start).lte("date", run.period_end),
+    supabase.from("holidays").select("*").eq("observed", true).gte("date", run.period_start).lte("date", run.period_end),
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("adjustments").select("*").eq("payroll_run_id", runId),
     supabase.from("app_settings").select("*").maybeSingle(),
@@ -171,7 +180,13 @@ async function generate(supabase: Supabase, runId: string) {
   const is13thPayday =
     Number(run.period_start.slice(5, 7)) === Number(s13?.thirteenth_month_month ?? 12) &&
     Number(run.cutoff) === Number(s13?.thirteenth_month_cutoff ?? 1);
-  const earnedBefore = is13thPayday ? await basicEarnedEarlierThisYear(supabase, run) : new Map<string, number>();
+  // Terminated or separated employees whose effective date falls in this period get their prorated 13th month
+  // with this (final) pay.
+  const isFinal = (e: Employee) => (e.status === "terminated" || e.status === "separated") && !!e.separation_date
+    && e.separation_date >= run.period_start && e.separation_date <= run.period_end;
+  const { earned: earnedBefore, paid13th } = is13thPayday || employees.some(isFinal)
+    ? await basicEarnedEarlierThisYear(supabase, run)
+    : { earned: new Map<string, number>(), paid13th: new Map<string, number>() };
 
   const rows = employees.map((employee) => {
     const args = {
@@ -188,14 +203,16 @@ async function generate(supabase: Supabase, runId: string) {
       prior,
     };
     let { details, snapshot } = buildPayslip(args);
-    if (is13thPayday && employee.thirteenth_month_eligible !== false) {
+    const final = isFinal(employee);
+    if ((is13thPayday || final) && employee.thirteenth_month_eligible !== false) {
       const priorBasic = adjustments
         .filter((a) => a.employee_id === employee.id && a.kind === "prior_basic")
         .reduce((t, a) => t + Number(a.amount), 0);
       const basicTotal = round2((earnedBefore.get(employee.id) ?? 0) + priorBasic + details.basicEarned);
-      const items = thirteenthMonthItems(basicTotal);
+      const already = round2(paid13th.get(employee.id) ?? 0);
+      const items = thirteenthMonthItems(basicTotal, already);
       if (items.amount > 0) {
-        const note = ` (₱${basicTotal.toLocaleString("en-PH", { minimumFractionDigits: 2 })} basic ÷ 12)`;
+        const note = ` (${final ? "prorated, final pay: " : ""}₱${basicTotal.toLocaleString("en-PH", { minimumFractionDigits: 2 })} basic ÷ 12${already ? ` less ₱${already.toLocaleString("en-PH", { minimumFractionDigits: 2 })} already paid` : ""})`;
         ({ details, snapshot } = buildPayslip({
           ...args,
           extra: {
