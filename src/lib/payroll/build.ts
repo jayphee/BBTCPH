@@ -43,6 +43,14 @@ export function dayRate(e: Pick<Employee, "daily_rate" | "hourly_rate" | "monthl
   return 480;
 }
 
+/** True when the person was not employed on that date: before hire, after separation, or in the break before a rehire. */
+export function notEmployedOn(e: Pick<Employee, "hire_date" | "separation_date" | "rehire_date" | "previous_separation_date">, d: string) {
+  if (e.hire_date && d < e.hire_date) return true;
+  if (e.separation_date && d > e.separation_date) return true;
+  if (e.previous_separation_date && e.rehire_date && d > e.previous_separation_date && d < e.rehire_date) return true;
+  return false;
+}
+
 /** Employees who were employed at any point during the period. */
 export function isEmployedDuring(e: Employee, start: string, end: string) {
   if (e.hire_date && e.hire_date > end) return false;
@@ -118,7 +126,7 @@ export function buildPayslip(args: {
   const notEmployedDays = datesBetween(run.period_start, run.period_end).filter(
     (d) =>
       weekday(d) !== e.rest_day &&
-      ((e.hire_date !== null && d < e.hire_date) || (e.separation_date !== null && d > e.separation_date)),
+      notEmployedOn(e, d),
   ).length;
 
   const adj = args.adjustments.filter((a) => a.employee_id === e.id);
@@ -153,7 +161,7 @@ export function buildPayslip(args: {
     },
     cutoff: run.cutoff,
     attendance: attendance.filter(
-      (a) => !(e.hire_date && a.date < e.hire_date) && !(e.separation_date && a.date > e.separation_date),
+      (a) => !notEmployedOn(e, a.date),
     ),
     notEmployedDays,
     taxableAllowances: taxableAllowanceItems,

@@ -3,7 +3,7 @@ export const FIELD_LABELS: Record<string, string> = {
   employee_no: "Employee no.", last_name: "Last name", first_name: "First name", middle_name: "Middle name",
   birth_date: "Birth date", gender: "Gender", civil_status: "Civil status", address: "Address", phone: "Phone",
   email: "Email", position: "Position", department: "Department", hire_date: "Hire date",
-  separation_date: "Separation / Termination date", status: "Status", daily_rate: "Day rate", savings: "Savings",
+  separation_date: "Separation / Termination date", rehire_date: "Rehire date", previous_separation_date: "Previous separation date", status: "Status", daily_rate: "Day rate", savings: "Savings",
   shift_start: "Shift start", shift_end: "Shift end",
   rest_day: "Rest day", thirteenth_month_eligible: "13th month eligible", no_sss: "No SSS",
   no_philhealth: "No PhilHealth", no_pagibig: "No Pag-IBIG", sss_no: "SSS no.", philhealth_no: "PhilHealth no.",

@@ -14,6 +14,8 @@ export interface Employee {
   department: string | null;
   hire_date: string | null;
   separation_date: string | null;
+  rehire_date?: string | null;
+  previous_separation_date?: string | null;
   status: "active" | "inactive" | "terminated" | "separated";
   pay_basis: "hourly" | "monthly";
   hourly_rate: number;

@@ -102,6 +102,16 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
             value={e?.separation_date ?? ""} placeholder="Set automatically" type={e?.separation_date ? "date" : "text"} />
           <p className="mt-1 text-xs text-slate-500">Filled in by the system when the employee resigns or is terminated.</p>
         </div>
+        {e?.rehire_date && (
+          <div>
+            <label className="label" htmlFor="rehire_date_view">Rehire date</label>
+            <input className="input cursor-not-allowed bg-slate-50 text-slate-500" id="rehire_date_view" readOnly disabled value={e.rehire_date} type="date" />
+            <p className="mt-1 text-xs text-slate-500">
+              Set when a termination or resignation was cancelled.
+              {e.previous_separation_date && ` Not paid from the day after ${e.previous_separation_date} until this date.`}
+            </p>
+          </div>
+        )}
         <DayRateField initial={Number(e?.daily_rate ?? minimumWage)} minimumWage={minimumWage} />
         <div>
           <label className="label" htmlFor="savings">Savings (₱)</label>

@@ -45,9 +45,12 @@ export async function reviewSeparation(id: string, approve: boolean, backTo: str
 }
 
 /** Super admin: makes a terminated/separated employee active again. */
-export async function cancelSeparation(id: string, employeeId: string) {
+export async function cancelSeparation(id: string, employeeId: string, form: FormData) {
   const { supabase } = await requireSuperAdmin();
-  const { error } = await supabase.rpc("cancel_separation", { p_id: id, p_note: "Cancelled; employee reinstated." });
+  const rehire = String(form.get("rehire_date") ?? "");
+  const { error } = await supabase.rpc("cancel_separation", {
+    p_id: id, p_note: "Cancelled; employee reinstated.", p_rehire_date: rehire || null,
+  });
   refresh(employeeId);
-  done(`/employees/${employeeId}`, error ? "error" : "notice", error ? error.message : "Cancelled. The employee is active again.");
+  done(`/employees/${employeeId}`, error ? "error" : "notice", error ? error.message : "Cancelled. The employee is active again from the rehire date.");
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayslip, deductionAmount, payPeriod } from "./index";
+import { buildPayslip, deductionAmount, notEmployedOn, payPeriod } from "./index";
 import type { Deduction, Employee } from "../types";
 
 const emp = {
@@ -220,3 +220,16 @@ describe("final pay of a terminated employee", () => {
   });
 });
 
+
+describe("notEmployedOn (rehire break)", () => {
+  const e = { hire_date: "2026-01-05", separation_date: null, previous_separation_date: "2026-12-22", rehire_date: "2027-01-05" };
+  it("is employed up to the old separation date and from the rehire date", () => {
+    expect(notEmployedOn(e, "2026-12-22")).toBe(false);
+    expect(notEmployedOn(e, "2027-01-05")).toBe(false);
+  });
+  it("is not employed in between or before hire", () => {
+    expect(notEmployedOn(e, "2026-12-23")).toBe(true);
+    expect(notEmployedOn(e, "2027-01-04")).toBe(true);
+    expect(notEmployedOn(e, "2026-01-04")).toBe(true);
+  });
+});

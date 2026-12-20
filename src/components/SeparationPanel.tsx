@@ -8,6 +8,12 @@ import { cancelSeparation, requestSeparation, reviewSeparation } from "@/app/(ap
 
 const KIND = { terminated: "Termination", resigned: "Resignation" } as const;
 
+function nextDay(d: string) {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + 1);
+  return t.toISOString().slice(0, 10);
+}
+
 /** Profile panel: Terminate / Resign buttons, a request waiting for approval, or the approved separation with its letter. */
 export default function SeparationPanel({ e, sep, isSuper }: { e: Employee; sep: Separation | null; isSuper: boolean }) {
   const back = `/employees/${e.id}`;
@@ -33,8 +39,16 @@ export default function SeparationPanel({ e, sep, isSuper }: { e: Employee; sep:
               <ConfirmAction action={cancelSeparation.bind(null, sep.id, e.id)} buttonTitle="Undo and make the employee active again"
                 label={`Cancel ${KIND[sep.kind].toLowerCase()}`} confirmLabel={`Yes, cancel ${KIND[sep.kind].toLowerCase()}`}
                 title={`Cancel ${e.first_name} ${e.last_name}'s ${KIND[sep.kind].toLowerCase()}?`}
+                fields={<div>
+                  <label className="label" htmlFor="rehire_date">Rehire date *</label>
+                  <input className="input" id="rehire_date" name="rehire_date" type="date" required defaultValue={nextDay(sep.effective_date)} />
+                  <p className="mt-1 text-xs text-slate-500">
+                    Paid again from this date. Days after {formatDate(sep.effective_date)} and before the rehire date are not paid.
+                    If the {KIND[sep.kind].toLowerCase()} was a mistake, use {formatDate(nextDay(sep.effective_date))} so there is no break.
+                  </p>
+                </div>}
                 warning={<>
-                  <p>The employee becomes <b>active</b> again, the profile can be edited, and they are included in payroll after {formatDate(sep.effective_date)}.</p>
+                  <p>The employee becomes <b>active</b> again from the rehire date, and the profile can be edited.</p>
                   <p className="mt-2">The approved {KIND[sep.kind].toLowerCase()} and its letter will no longer apply. To end employment later, you will need a new request.</p>
                 </>} />
             )}

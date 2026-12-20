@@ -99,7 +99,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
           <h1 className="h1">{employeeName(e)}</h1>
           <p className="text-sm text-slate-600">
             {e.employee_no} · {e.position ?? "No position"}{e.department ? `, ${e.department}` : ""} ·{" "}
-            {`${money(e.daily_rate)}/day`}{Number(e.daily_rate) <= minimumWage && " (minimum wage earner, no tax)"} · hired {formatDate(e.hire_date) || "—"} ·{" "}
+            {`${money(e.daily_rate)}/day`}{Number(e.daily_rate) <= minimumWage && " (minimum wage earner, no tax)"} · hired {formatDate(e.hire_date) || "—"}{e.rehire_date && `, rehired ${formatDate(e.rehire_date)}`} ·{" "}
             <Link className="link" href={`/savings/${e.id}`}>Savings ₱{money(e.savings ?? 0)}</Link>
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
             {e.status === "terminated" && <span className="badge ml-2 bg-red-100 text-red-800">Terminated</span>}

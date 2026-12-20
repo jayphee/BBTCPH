@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, todayPH, WEEKDAYS } from "@/lib/format";
-import { datesBetween, employeeName, hoursFromTimes, payPeriod, weekday } from "@/lib/payroll";
+import { datesBetween, employeeName, hoursFromTimes, notEmployedOn, payPeriod, weekday } from "@/lib/payroll";
 import { missingPunches } from "@/lib/missingPunches";
 import Link from "next/link";
 import { LEAVE_TYPES } from "@/lib/leave";
@@ -34,7 +34,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     supabase.from("holidays").select("*").eq("date", date).maybeSingle(),
   ]);
   // Terminated or separated employees still appear up to their effective date.
-  const employees = ((emps ?? []) as Employee[]).filter((e) => (!e.hire_date || e.hire_date <= date)
+  const employees = ((emps ?? []) as Employee[]).filter((e) => !notEmployedOn(e, date)
     && (e.status === "active" || (e.separation_date !== null && e.separation_date >= date)));
   const byEmp = new Map(((rows ?? []) as AttendanceRow[]).map((r) => [r.employee_id, r]));
   const holiday = hol as Holiday | null;
@@ -51,7 +51,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     missingPunches(supabase, since, today),
     supabase.from("attendance").select("employee_id, date").gte("date", prev.start).lte("date", yesterday),
     supabase.from("holidays").select("date").eq("observed", true).gte("date", prev.start).lte("date", yesterday),
-    supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date").neq("status", "inactive"),
+    supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date, rehire_date, previous_separation_date").neq("status", "inactive"),
   ]);
   const recorded = new Set((recent ?? []).map((r) => `${r.employee_id}|${r.date}`));
   const holidayDates = new Set((recentHol ?? []).map((h) => h.date));
@@ -60,7 +60,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     .map((d) => ({
       date: d,
       names: ((allActive ?? []) as Employee[])
-        .filter((e) => weekday(d) !== e.rest_day && (!e.hire_date || e.hire_date <= d) && (!e.separation_date || e.separation_date >= d))
+        .filter((e) => weekday(d) !== e.rest_day && !notEmployedOn(e, d))
         .filter((e) => !recorded.has(`${e.id}|${d}`))
         .map((e) => employeeName(e)),
     }))

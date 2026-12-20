@@ -2,8 +2,10 @@
 import { useState } from "react";
 
 /** A button that opens a centered warning dialog; the action runs only after the user confirms. */
-export default function ConfirmAction({ action, label, title, warning, confirmLabel, className = "btn-secondary", buttonTitle }: {
-  action: () => Promise<void>;
+export default function ConfirmAction({ action, label, title, warning, confirmLabel, className = "btn-secondary", buttonTitle, fields }: {
+  action: (form: FormData) => Promise<void>;
+  /** Extra inputs shown in the dialog and sent with the confirmation. */
+  fields?: React.ReactNode;
   label: string;
   title: string;
   warning: React.ReactNode;
@@ -30,10 +32,13 @@ export default function ConfirmAction({ action, label, title, warning, confirmLa
                 <div className="text-sm text-slate-600">{warning}</div>
               </div>
             </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" className="btn-secondary" autoFocus onClick={() => setOpen(false)}>Go back</button>
-              <form action={action}><button className="btn">{confirmLabel}</button></form>
-            </div>
+            <form action={action}>
+              {fields && <div className="mt-4">{fields}</div>}
+              <div className="mt-6 flex justify-end gap-2">
+                <button type="button" className="btn-secondary" autoFocus onClick={() => setOpen(false)}>Go back</button>
+                <button className="btn">{confirmLabel}</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
