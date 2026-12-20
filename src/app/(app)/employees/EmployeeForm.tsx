@@ -107,7 +107,7 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
             <label className="label" htmlFor="rehire_date_view">Rehire date</label>
             <input className="input cursor-not-allowed bg-slate-50 text-slate-500" id="rehire_date_view" readOnly disabled value={e.rehire_date} type="date" />
             <p className="mt-1 text-xs text-slate-500">
-              Set when a termination or resignation was cancelled.
+              Set when the employee was rehired.
               {e.previous_separation_date && ` Not paid from the day after ${e.previous_separation_date} until this date.`}
             </p>
           </div>

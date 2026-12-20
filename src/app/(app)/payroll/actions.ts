@@ -225,6 +225,9 @@ async function generate(supabase: Supabase, runId: string) {
     return {
       payroll_run_id: runId,
       employee_id: employee.id,
+      final_pay: final,
+      // DOLE Labor Advisory 06-20: final pay is released within 30 days after separation.
+      release_by: final ? addDays(employee.separation_date!, 30) : null,
       employee_snapshot: snapshot,
       gross_pay: details.grossPay,
       total_deductions: details.totalDeductions,
@@ -332,7 +335,23 @@ export async function approveRun(runId: string) {
   revalidatePath(`/payroll/${runId}`);
 }
 
-/** Marks an approved payroll as released (salaries handed out in cash). */
+function addDays(d: string, n: number) {
+  const t = new Date(`${d}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}
+
+/** Records that a held final pay was handed to the employee. */
+export async function releaseFinalPay(runId: string, slipId: string, formData: FormData) {
+  const { supabase } = await currentAdmin();
+  const releasedAt = String(formData.get("released_at") || "") || null;
+  if (!releasedAt) return;
+  await supabase.from("payslips").update({ released_at: releasedAt }).eq("id", slipId).eq("final_pay", true);
+  revalidatePath(`/payroll/${runId}`);
+  revalidatePath("/");
+}
+
+/** Marks an approved payroll as released (salaries handed out in cash). Final pays stay on hold. */
 export async function markPaid(runId: string, formData: FormData) {
   const { supabase } = await currentAdmin();
   const releasedAt = String(formData.get("released_at") || "") || null;

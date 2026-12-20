@@ -76,6 +76,13 @@ export default async function Dashboard() {
   if (isSuper && submitted.length) todo.push({ text: `${submitted.length} payroll${submitted.length > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
   if (isSuper && pendingReqs) todo.push({ text: `${pendingReqs} employee/holiday change${pendingReqs > 1 ? "s" : ""} waiting for your approval`, href: "/approvals", cta: "Review" });
   if (!isSuper && (submitted.length || pendingReqs)) todo.push({ text: `${submitted.length + pendingReqs} item(s) waiting for super admin approval`, href: "/approvals", cta: "View" });
+  // Held final pays (approved payroll) that still have to be handed out.
+  const { data: heldFinal } = await supabase.from("payslips").select("payroll_run_id, release_by, employee_snapshot, payroll_runs!inner(status)")
+    .eq("final_pay", true).is("released_at", null).in("payroll_runs.status", ["finalized", "paid"]).order("release_by");
+  for (const f of (heldFinal ?? []) as unknown as { payroll_run_id: string; release_by: string | null; employee_snapshot: { name: string } }[]) {
+    const late = f.release_by && f.release_by < today;
+    todo.push({ text: `Final pay of ${f.employee_snapshot.name} on hold: release by ${formatDate(f.release_by)}${late ? " (OVERDUE)" : ""}`, href: `/payroll/${f.payroll_run_id}`, cta: "Release" });
+  }
   for (const r of approvedNotReleased) todo.push({ text: `${runTitle(r)} is approved: print payslips and release salaries`, href: `/payroll/${r.id}`, cta: "Open" });
 
   return (

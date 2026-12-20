@@ -125,7 +125,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
               {branch.tin && <div>TIN: {branch.tin}</div>}
             </div>
           )}
-          <div className="font-semibold">{t ? "13TH MONTH PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
+          <div className="font-semibold">{t ? "13TH MONTH PAY" : slip.final_pay ? "FINAL PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>
         <div className="text-right">
           {branch && <div className="text-xs">Branch: <b>{branch.name}</b></div>}
@@ -167,7 +167,9 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
           <span>Mode of payment: <b className="uppercase">{mode}</b></span>
           <span>
             Date received:{" "}
-            {run.released_at ? <b>{formatDate(run.released_at)}</b> : <span className="inline-block w-28 border-b border-black">&nbsp;</span>}
+            {(slip.final_pay ? slip.released_at : run.released_at)
+              ? <b>{formatDate((slip.final_pay ? slip.released_at : run.released_at)!)}</b>
+              : <span className="inline-block w-28 border-b border-black">&nbsp;</span>}
           </span>
         </div>
       </div>

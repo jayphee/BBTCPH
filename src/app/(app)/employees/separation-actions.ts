@@ -28,12 +28,39 @@ export async function requestSeparation(employeeId: string, kind: "terminated" |
     .insert({ employee_id: employeeId, kind, reason, effective_date: effective, notice_date: notice, requested_by_name: profile?.name ?? null })
     .select("id").single();
   if (error) done(back, "error", error.message.includes("separations_one_open") ? "There is already a request for this employee." : error.message);
+  const letterError = await saveLetter(supabase, row!.id, formData.get("letter"));
+  if (letterError) done(back, "error", `Saved, but the letter file was not: ${letterError}`);
   if (isSuper) {
     const r = await supabase.rpc("review_separation", { p_id: row!.id, p_approve: true, p_note: null });
     if (r.error) done(back, "error", r.error.message);
   }
   refresh(employeeId);
   done(back, "notice", isSuper ? (kind === "terminated" ? "Employee terminated." : "Resignation recorded.") : "Sent to the super admin for approval.");
+}
+
+const MAX_LETTER = 3 * 1024 * 1024;
+
+/** Stores an uploaded letter (photo or PDF) with the separation. Returns an error message, or null. */
+async function saveLetter(supabase: Awaited<ReturnType<typeof currentAdmin>>["supabase"], separationId: string, file: FormDataEntryValue | null) {
+  if (!(file instanceof File) || file.size === 0) return null;
+  if (file.size > MAX_LETTER) return "the file is bigger than 3 MB.";
+  if (!["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"].includes(file.type)) {
+    return "only photos (JPG, PNG) and PDF files can be attached.";
+  }
+  const data = Buffer.from(await file.arrayBuffer()).toString("base64");
+  const { error } = await supabase.from("separation_letters").upsert({
+    separation_id: separationId, file_name: file.name.slice(0, 200), mime: file.type, data, uploaded_at: new Date().toISOString(),
+  });
+  return error ? error.message : null;
+}
+
+/** Adds or replaces the letter file of a separation from the employee profile. */
+export async function uploadSeparationLetter(separationId: string, employeeId: string, formData: FormData) {
+  const { supabase } = await currentAdmin();
+  const back = `/employees/${employeeId}`;
+  const err = await saveLetter(supabase, separationId, formData.get("letter"));
+  refresh(employeeId);
+  done(back, err ? "error" : "notice", err ? `Letter not saved: ${err}` : "Letter saved.");
 }
 
 export async function reviewSeparation(id: string, approve: boolean, backTo: string, formData?: FormData) {
@@ -45,12 +72,18 @@ export async function reviewSeparation(id: string, approve: boolean, backTo: str
 }
 
 /** Super admin: makes a terminated/separated employee active again. */
-export async function cancelSeparation(id: string, employeeId: string, form: FormData) {
+export async function cancelSeparation(id: string, employeeId: string) {
+  const { supabase } = await requireSuperAdmin();
+  const { error } = await supabase.rpc("cancel_separation", { p_id: id, p_note: "Resignation withdrawn during the notice period." });
+  refresh(employeeId);
+  done(`/employees/${employeeId}`, error ? "error" : "notice", error ? error.message : "Resignation cancelled. The employee is active again.");
+}
+
+/** Super admin: rehires a terminated / resigned employee after the effective date or last day. */
+export async function rehireEmployee(id: string, employeeId: string, form: FormData) {
   const { supabase } = await requireSuperAdmin();
   const rehire = String(form.get("rehire_date") ?? "");
-  const { error } = await supabase.rpc("cancel_separation", {
-    p_id: id, p_note: "Cancelled; employee reinstated.", p_rehire_date: rehire || null,
-  });
+  const { error } = await supabase.rpc("rehire_employee", { p_id: id, p_rehire_date: rehire || null });
   refresh(employeeId);
-  done(`/employees/${employeeId}`, error ? "error" : "notice", error ? error.message : "Cancelled. The employee is active again from the rehire date.");
+  done(`/employees/${employeeId}`, error ? "error" : "notice", error ? error.message : "Rehired. The employee is active again from the rehire date.");
 }

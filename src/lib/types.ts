@@ -115,6 +115,10 @@ export interface Payslip {
   total_deductions: number;
   net_pay: number;
   details: PayslipDetails;
+  /** Final pay (covers the last day): held when the payroll is released, released separately. */
+  final_pay?: boolean;
+  release_by?: string | null;
+  released_at?: string | null;
 }
 
 export interface EmployeeSnapshot {
@@ -224,7 +228,7 @@ export interface Separation {
   notice_date: string;
   /** Termination: effective date. Resignation: last day. Paid up to and including this day. */
   effective_date: string;
-  status: "pending" | "approved" | "rejected" | "cancelled";
+  status: "pending" | "approved" | "rejected" | "cancelled" | "rehired";
   requested_by: string | null;
   requested_by_name: string | null;
   requested_at: string;

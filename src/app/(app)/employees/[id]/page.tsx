@@ -6,7 +6,7 @@ import { employeeName, hoursFromTimes, round2 } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
 import { LEAVE_TYPES, type LeaveType } from "@/lib/leave";
 import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, Memo, PayrollRun, Payslip, Separation } from "@/lib/types";
-import SeparationPanel from "@/components/SeparationPanel";
+import SeparationPanel, { type SeparationLetter } from "@/components/SeparationPanel";
 import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
 import ConfirmDelete from "@/components/ConfirmDelete";
@@ -27,7 +27,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   const { data: wage } = await supabase.from("app_settings").select("minimum_wage").maybeSingle();
   const minimumWage = Number(wage?.minimum_wage ?? 480);
 
-  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes, sepRes] = await Promise.all([
+  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes, sepRes, letterRes] = await Promise.all([
     supabase.from("payslips").select("*, payroll_runs(period_start, period_end, kind, status, pay_date)").eq("employee_id", id),
     supabase.from("attendance").select("*").eq("employee_id", id).gte("date", `${year}-01-01`).lte("date", `${year}-12-31`),
     supabase.from("deductions").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -38,8 +38,15 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
     supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by, status")
       .eq("employee_id", id).order("memo_date", { ascending: false }).order("memo_no", { ascending: false }),
     supabase.from("separations").select("*").eq("employee_id", id).in("status", ["pending", "approved"]).maybeSingle(),
+    supabase.from("separations").select("id, kind, status, effective_date, separation_letters(file_name)").eq("employee_id", id).order("requested_at"),
   ]);
   const sep = sepRes.data as Separation | null;
+  // Letter files of every resignation/termination of this employee (including cancelled ones).
+  type LetterRow = { id: string; kind: Separation["kind"]; status: string; effective_date: string; separation_letters: { file_name: string } | { file_name: string }[] | null };
+  const letters: SeparationLetter[] = ((letterRes.data ?? []) as LetterRow[]).map((r) => {
+    const l = Array.isArray(r.separation_letters) ? r.separation_letters[0] : r.separation_letters;
+    return { id: r.id, kind: r.kind, status: r.status, effective_date: r.effective_date, file_name: l?.file_name ?? null };
+  });
   const readOnly = e.status === "terminated" || e.status === "separated";
   const media = mediaRes.data as { photo: string | null; signature: string | null } | null;
   const memos = (memoRes.data ?? []) as Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by" | "status">[];
@@ -127,7 +134,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
       </div>
       {sp.notice && <p className="notice">{String(sp.notice)}</p>}
       {sp.error && <p className="error">{String(sp.error)}</p>}
-      <SeparationPanel e={e} sep={sep} isSuper={isSuper} />
+      <SeparationPanel e={e} sep={sep} isSuper={isSuper} letters={letters} />
       {pending.length > 0 && (
         <p className="rounded bg-sky-50 p-2 text-sm text-sky-800">
           {pending.length} change{pending.length > 1 ? "s" : ""} to this employee waiting for super admin approval.{" "}

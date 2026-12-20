@@ -5,7 +5,7 @@ import { formatDate, money, runTitle, todayPH } from "@/lib/format";
 import StatusBadge from "@/components/StatusBadge";
 import { employeeName, isEmployedDuring, round2 } from "@/lib/payroll";
 import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
-import { addAdjustment, approveRun, deleteDraftRun, deletePayslip, deleteRun, markPaid, recompute, removeAdjustment, returnRun, submitRun } from "../actions";
+import { addAdjustment, approveRun, deleteDraftRun, deletePayslip, deleteRun, markPaid, recompute, releaseFinalPay, removeAdjustment, returnRun, submitRun } from "../actions";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import MissingPunchList from "@/components/MissingPunchList";
 import { missingPunches } from "@/lib/missingPunches";
@@ -42,6 +42,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const kinds = (is13th ? ["prior_basic", "deduction"]
     : ["taxable_allowance", "nontaxable_allowance", "deduction", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
 
+  const finals = slips.filter((s) => s.final_pay);
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
     basic: total((s) => s.details.basicPay - (s.details.paidNotWorked ?? 0)),
@@ -81,7 +82,9 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
           {run.status === "finalized" && (
             <form action={markPaid.bind(null, id)} className="flex items-center gap-1">
               <input className="input w-36" type="date" name="released_at" defaultValue={todayPH()} />
-              <button className="btn-secondary">Mark as released (cash)</button>
+              <button className="btn-secondary" title={finals.length ? "Final pays stay on hold and are released separately" : undefined}>
+                Mark as released (cash){finals.some((s) => !s.released_at) && " · final pay stays on hold"}
+              </button>
             </form>
           )}
           {isSuper ? (
@@ -104,6 +107,38 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
       {error && <p className="error">{String(error)}</p>}
       {notice && <p className="notice">{String(notice)}</p>}
       <MissingPunchList items={missingList} />
+      {finals.length > 0 && (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <h2 className="font-semibold">Final pay on hold ({finals.length})</h2>
+          <p className="mt-1 text-xs">
+            These employees resigned or were terminated within this period. Their final payslip is not released with the rest of
+            this payroll. Release it after clearance, no later than the &quot;release by&quot; date (DOLE: within 30 days after the last day).
+          </p>
+          <ul className="mt-3 space-y-2">
+            {finals.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-3">
+                <span className="font-medium">{s.employee_snapshot.name}</span>
+                <span>Net pay ₱{money(s.net_pay)}</span>
+                {s.released_at ? (
+                  <span className="badge bg-green-100 text-green-800">Released {formatDate(s.released_at)}</span>
+                ) : (
+                  <>
+                    <span className={s.release_by && s.release_by < todayPH() ? "font-semibold text-red-700" : ""}>
+                      Release by {formatDate(s.release_by)}{s.release_by && s.release_by < todayPH() && " (overdue)"}
+                    </span>
+                    {(run.status === "finalized" || run.status === "paid") && (
+                      <form action={releaseFinalPay.bind(null, id, s.id)} className="flex items-center gap-1">
+                        <input className="input w-36" type="date" name="released_at" defaultValue={todayPH()} required />
+                        <button className="btn-secondary">Mark final pay released</button>
+                      </form>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {has13th && (
         <p className="notice">
           This payday includes 13th month pay (basic pay earned this year ÷ 12). For months paid before this system,
@@ -137,7 +172,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                 const t = s.details.thirteenth!;
                 return (
                   <tr key={s.id}>
-                    <td>{s.employee_snapshot.name}</td>
+                    <td>{s.employee_snapshot.name}{s.final_pay && <span className="badge ml-2 bg-amber-100 text-amber-800">Final pay</span>}</td>
                     <td className="num">{money(t.basicTotal - (t.priorBasic ?? 0))}</td>
                     <td className="num">{money(t.priorBasic ?? 0)}</td>
                     <td className="num font-medium">{money(t.amount)}</td>
@@ -186,7 +221,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
               const d = s.details;
               return (
                 <tr key={s.id}>
-                  <td>{s.employee_snapshot.name}</td>
+                  <td>{s.employee_snapshot.name}{s.final_pay && <span className="badge ml-2 bg-amber-100 text-amber-800">Final pay</span>}</td>
                   <td className="num">{money(round2(d.basicPay - (d.paidNotWorked ?? 0)))}</td>
                   <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)))}</td>
                   <td className="num font-medium">{money(round2(d.basicPay - (d.paidNotWorked ?? 0) - (d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0))))}</td>
