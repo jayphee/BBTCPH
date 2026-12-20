@@ -66,7 +66,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">
-        <div className="mx-auto max-w-6xl">
+        <div className="mx-auto max-w-[1920px]">
           {isSuper && branch && (
             <div className="mb-3 flex justify-end print:hidden">
               <span className="badge bg-red-50 text-red-800">Viewing {branch.name} branch</span>
