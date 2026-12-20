@@ -29,13 +29,15 @@ function Check({ name, label, e, defaultOn }: { name: keyof Employee; label: str
   );
 }
 
-export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId, media, minimumWage = 480 }: {
-  employee?: Employee | null; error?: string; isSuper?: boolean; branches?: Branch[]; branchId?: string;
+export default function EmployeeForm({ employee: e, error, isSuper = true, branches = [], branchId, media, minimumWage = 480, readOnly = false }: {
+  employee?: Employee | null; error?: string; isSuper?: boolean; branches?: Branch[]; branchId?: string; readOnly?: boolean;
   media?: { photo: string | null; signature: string | null } | null; minimumWage?: number;
 }) {
   return (
     <form action={saveEmployee.bind(null, e?.id ?? null)} className="space-y-4">
       {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      {/* A disabled fieldset shows every value but locks all inputs (used for terminated / separated employees). */}
+      <fieldset disabled={readOnly} className="space-y-4 disabled:[&_.input]:bg-slate-50 disabled:[&_.input]:text-slate-700">
       <section className="card grid gap-3 sm:grid-cols-3">
         <h2 className="font-semibold sm:col-span-3">Personal information</h2>
         <Field name="employee_no" label="Employee no." e={e} required />
@@ -64,8 +66,8 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
 
       <section className="card grid gap-6 sm:grid-cols-2">
         <h2 className="font-semibold sm:col-span-2">Photo and signature (for the 201 file)</h2>
-        <PhotoUpload name="photo" initial={media?.photo} />
-        <SignaturePad name="signature" initial={media?.signature} label="Employee signature" />
+        <PhotoUpload name="photo" initial={media?.photo} readOnly={readOnly} />
+        <SignaturePad name="signature" initial={media?.signature} label="Employee signature" readOnly={readOnly} />
       </section>
 
       <section className="card grid gap-3 sm:grid-cols-3">
@@ -89,6 +91,8 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
           <label className="label" htmlFor="status">Status</label>
           <select className="input" id="status" name="status" defaultValue={e?.status ?? "active"}>
             <option value="active">Active</option><option value="inactive">Inactive</option>
+            {readOnly && e?.status === "terminated" && <option value="terminated">Terminated</option>}
+            {readOnly && e?.status === "separated" && <option value="separated">Separated</option>}
           </select>
         </div>
         <Field name="hire_date" label="Hire date" e={e} type="date" />
@@ -142,10 +146,11 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
       </section>
 
-      <div className="flex flex-wrap items-center gap-3">
+      </fieldset>
+      {!readOnly && <div className="flex flex-wrap items-center gap-3">
         <button className="btn" type="submit">{isSuper ? "Save employee" : "Submit for approval"}</button>
         {!isSuper && <p className="text-xs text-slate-500">A super admin must approve this before it takes effect.</p>}
-      </div>
+      </div>}
     </form>
   );
 }

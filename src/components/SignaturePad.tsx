@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from "react";
  * A photo or scan of a signature on paper can be uploaded instead: the paper background is removed so only the ink is kept.
  * Leaving it untouched keeps the existing signature (if any).
  */
-export default function SignaturePad({ name, initial, label = "Signature", height = 160 }: {
-  name: string; initial?: string | null; label?: string; height?: number;
+export default function SignaturePad({ name, initial, label = "Signature", height = 160, readOnly }: {
+  name: string; initial?: string | null; label?: string; height?: number; readOnly?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
@@ -90,6 +90,18 @@ export default function SignaturePad({ name, initial, label = "Signature", heigh
     const c = canvas.current;
     if (c) c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
     setValue("");
+  }
+
+  if (readOnly) {
+    return (
+      <div>
+        <span className="label">{label}</span>
+        {initial
+          // eslint-disable-next-line @next/next/no-img-element
+          ? <img src={initial} alt={label} style={{ height }} className="w-full rounded-lg border border-slate-200 bg-white object-contain" />
+          : <div style={{ height }} className="flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-400">No signature</div>}
+      </div>
+    );
   }
 
   return (

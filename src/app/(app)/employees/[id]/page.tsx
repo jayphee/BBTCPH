@@ -280,7 +280,11 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
       </section>
 
       {readOnly ? (
-        <p className="card text-sm text-slate-600">This employee is {e.status}. The profile is read only.</p>
+        <section className="card">
+          <h2 className="h2">Employee details</h2>
+          <p className="mt-1 text-sm text-slate-600">This employee is {e.status}. The profile is read only.</p>
+          <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} minimumWage={minimumWage} readOnly /></div>
+        </section>
       ) : <details className="card" open={Boolean(sp.edit)}>
         <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
         <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} minimumWage={minimumWage} /></div>

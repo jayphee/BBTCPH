@@ -4,7 +4,7 @@ import { useState } from "react";
 const SIZE = 360; // pixels; plenty for a printed 2x2 inch photo
 
 /** Picks a photo, crops it to a centered square and shrinks it, then stores it in a hidden form field. */
-export default function PhotoUpload({ name, initial }: { name: string; initial?: string | null }) {
+export default function PhotoUpload({ name, initial, readOnly }: { name: string; initial?: string | null; readOnly?: boolean }) {
   const [value, setValue] = useState(initial ?? "");
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +33,7 @@ export default function PhotoUpload({ name, initial }: { name: string; initial?:
             ? <img src={value} alt="Employee photo" className="h-full w-full object-cover" />
             : <span className="px-2 text-center text-xs text-slate-400">No photo</span>}
         </div>
-        <div className="space-y-2 text-sm">
+        {!readOnly && <div className="space-y-2 text-sm">
           <label className="btn-secondary cursor-pointer">
             {value ? "Change photo" : "Upload photo"}
             <input type="file" accept="image/*" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
@@ -41,7 +41,7 @@ export default function PhotoUpload({ name, initial }: { name: string; initial?:
           {value && <button type="button" className="block text-xs text-red-700 hover:underline" onClick={() => setValue("")}>Remove photo</button>}
           <p className="text-xs text-slate-400">Cropped to a square automatically.</p>
           {error && <p className="text-xs text-red-700">{error}</p>}
-        </div>
+        </div>}
       </div>
       <input type="hidden" name={name} value={value} />
     </div>
