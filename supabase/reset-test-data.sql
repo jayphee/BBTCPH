@@ -15,6 +15,7 @@ truncate table
   public.attendance_uploads,
   public.leave_credits,
   public.memos,
+  public.separations,
   public.employee_media,
   public.employee_logs,
   public.employee_requests,

@@ -198,3 +198,25 @@ describe("contributions on the 2nd cutoff only, from the whole month", () => {
     expect(d.withholdingTax).toBeCloseTo(1_875 + (42_000 - ee - 33_333) * 0.2, 2);
   });
 });
+
+describe("final pay of a terminated employee", () => {
+  const e = { ...emp, daily_rate: 480, shift_start: "07:30:00", shift_end: "17:30:00", break_minutes: 120,
+    status: "terminated", separation_date: "2027-01-20", savings: 3_000 } as unknown as Employee;
+  const day = (date: string) => ({
+    employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null,
+  });
+  const base = { employee: e, holidays: [], deductions: [], adjustments: [], overtime: [] };
+  it("pays only up to the effective date and releases the whole savings", () => {
+    const d = buildPayslip({ ...base, run: { period_start: "2027-01-16", period_end: "2027-01-31", cutoff: 2 },
+      attendance: [day("2027-01-18"), day("2027-01-19"), day("2027-01-20"), day("2027-01-21")] }).details;
+    expect(d.basicPay).toBe(1_440); // 3 days; Jan 21 is after the effective date
+    expect(d.nonTaxableAllowanceItems).toEqual([{ label: "Savings (final release)", amount: 3_000, savingsRelease: true }]);
+  });
+  it("does not release savings on a payslip before the effective date", () => {
+    const d = buildPayslip({ ...base, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
+      attendance: [day("2027-01-05")] }).details;
+    expect(d.nonTaxableAllowanceItems).toEqual([]);
+  });
+});
+

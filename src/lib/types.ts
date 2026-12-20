@@ -14,7 +14,7 @@ export interface Employee {
   department: string | null;
   hire_date: string | null;
   separation_date: string | null;
-  status: "active" | "inactive";
+  status: "active" | "inactive" | "terminated" | "separated";
   pay_basis: "hourly" | "monthly";
   hourly_rate: number;
   monthly_rate: number;
@@ -211,3 +211,24 @@ export interface Memo {
   signed_marked_by: string | null;
 }
 
+
+export interface Separation {
+  id: string;
+  employee_id: string;
+  kind: "terminated" | "resigned";
+  reason: string;
+  notice_date: string;
+  /** Termination: effective date. Resignation: last day. Paid up to and including this day. */
+  effective_date: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  requested_by: string | null;
+  requested_by_name: string | null;
+  requested_at: string;
+  reviewed_by: string | null;
+  approver_name: string | null;
+  approver_position: string | null;
+  approver_signature: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  savings_at_approval: number | null;
+}

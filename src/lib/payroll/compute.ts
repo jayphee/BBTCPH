@@ -48,6 +48,8 @@ export interface EmployeePayInfo {
 export interface PayItem {
   label: string;
   amount: number;
+  /** Whole savings paid out on the final payslip of a terminated or separated employee. */
+  savingsRelease?: boolean;
 }
 
 export interface PayslipInput {

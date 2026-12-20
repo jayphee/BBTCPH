@@ -16,6 +16,12 @@ const norm = (v: unknown) => (v == null ? "" : String(v).replace(/^(\d{2}:\d{2})
 
 export async function saveEmployee(id: string | null, formData: FormData) {
   const { supabase, isSuper, branch } = await currentAdmin();
+  if (id) {
+    const { data: cur } = await supabase.from("employees").select("status").eq("id", id).single();
+    if (cur?.status === "terminated" || cur?.status === "separated") {
+      redirect(`/employees/${id}?error=${encodeURIComponent(`This employee is ${cur.status}; the profile is read only.`)}`);
+    }
+  }
   const row: Record<string, unknown> = {};
   for (const k of TEXT) {
     const v = String(formData.get(k) ?? "").trim();

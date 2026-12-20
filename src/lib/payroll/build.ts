@@ -131,7 +131,11 @@ export function buildPayslip(args: {
     .filter((d) => d.amount > 0);
 
   const taxableAllowanceItems = [...(args.extra?.taxable ?? []), ...items("taxable_allowance")];
-  const nonTaxableAllowanceItems = [...(args.extra?.nonTaxable ?? []), ...items("nontaxable_allowance")];
+  // Terminated or separated: the whole savings is paid out on the payslip that covers the effective date.
+  const savingsRelease = (e.status === "terminated" || e.status === "separated") && e.separation_date
+    && e.separation_date >= run.period_start && e.separation_date <= run.period_end && Number(e.savings ?? 0) > 0
+    ? [{ label: "Savings (final release)", amount: Number(e.savings), savingsRelease: true }] : [];
+  const nonTaxableAllowanceItems = [...(args.extra?.nonTaxable ?? []), ...items("nontaxable_allowance"), ...savingsRelease];
   const deductionItems = [...recurring, ...items("deduction")];
 
   const result = computePayslip({

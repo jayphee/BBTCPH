@@ -29,11 +29,13 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(sp.date)) ? String(sp.date) : todayPH();
   const supabase = await requireAdmin();
   const [{ data: emps }, { data: rows }, { data: hol }] = await Promise.all([
-    supabase.from("employees").select("*").eq("status", "active").order("last_name"),
+    supabase.from("employees").select("*").neq("status", "inactive").order("last_name"),
     supabase.from("attendance").select("*").eq("date", date),
     supabase.from("holidays").select("*").eq("date", date).maybeSingle(),
   ]);
-  const employees = ((emps ?? []) as Employee[]).filter((e) => !e.hire_date || e.hire_date <= date);
+  // Terminated or separated employees still appear up to their effective date.
+  const employees = ((emps ?? []) as Employee[]).filter((e) => (!e.hire_date || e.hire_date <= date)
+    && (e.status === "active" || (e.separation_date !== null && e.separation_date >= date)));
   const byEmp = new Map(((rows ?? []) as AttendanceRow[]).map((r) => [r.employee_id, r]));
   const holiday = hol as Holiday | null;
   const wd = weekday(date);
@@ -49,7 +51,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     missingPunches(supabase, since, today),
     supabase.from("attendance").select("employee_id, date").gte("date", prev.start).lte("date", yesterday),
     supabase.from("holidays").select("date").gte("date", prev.start).lte("date", yesterday),
-    supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date").eq("status", "active"),
+    supabase.from("employees").select("id, last_name, first_name, middle_name, rest_day, hire_date, separation_date").neq("status", "inactive"),
   ]);
   const recorded = new Set((recent ?? []).map((r) => `${r.employee_id}|${r.date}`));
   const holidayDates = new Set((recentHol ?? []).map((h) => h.date));

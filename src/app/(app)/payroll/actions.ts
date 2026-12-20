@@ -291,7 +291,13 @@ export async function approveRun(runId: string) {
     .select("id");
   if (error || !updated?.length) redirect(`/payroll/${runId}?error=${encodeURIComponent(error?.message ?? "Could not approve")}`);
 
-  const { data: slips } = await supabase.from("payslips").select("details").eq("payroll_run_id", runId);
+  const { data: slips } = await supabase.from("payslips").select("employee_id, details").eq("payroll_run_id", runId);
+  // Savings paid out on a final payslip: the employee's savings balance is now zero.
+  for (const s of (slips ?? []) as Pick<Payslip, "employee_id" | "details">[]) {
+    if (s.details.nonTaxableAllowanceItems?.some((i) => i.savingsRelease)) {
+      await supabase.from("employees").update({ savings: 0, updated_at: new Date().toISOString() }).eq("id", s.employee_id);
+    }
+  }
   const taken = new Map<string, number>();
   for (const s of (slips ?? []) as Pick<Payslip, "details">[]) {
     for (const d of s.details.deductionItems) {
@@ -326,7 +332,15 @@ export async function deleteDraftRun(runId: string) {
 }
 
 /** Gives back loan amounts taken by payslips of an approved payroll that is being deleted. */
-async function restoreLoans(supabase: Supabase, slips: Pick<Payslip, "details">[]) {
+async function restoreLoans(supabase: Supabase, slips: Pick<Payslip, "details" | "employee_id">[]) {
+  // Savings paid out on a deleted final payslip go back to the employee.
+  for (const s of slips) {
+    const released = (s.details.nonTaxableAllowanceItems ?? []).filter((i) => i.savingsRelease).reduce((t, i) => t + i.amount, 0);
+    if (released > 0 && s.employee_id) {
+      const { data: e } = await supabase.from("employees").select("savings").eq("id", s.employee_id).single();
+      await supabase.from("employees").update({ savings: round2(Number(e?.savings ?? 0) + released), updated_at: new Date().toISOString() }).eq("id", s.employee_id);
+    }
+  }
   const taken = new Map<string, number>();
   for (const s of slips) for (const d of s.details.deductionItems ?? []) {
     if (d.deductionId) taken.set(d.deductionId, (taken.get(d.deductionId) ?? 0) + d.amount);
@@ -363,10 +377,10 @@ export async function deleteRun(runId: string) {
   const { supabase } = await requireSuperAdmin();
   const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", runId).single();
   if (!run) redirect("/payroll");
-  const { data: slips } = await supabase.from("payslips").select("details").eq("payroll_run_id", runId);
+  const { data: slips } = await supabase.from("payslips").select("employee_id, details").eq("payroll_run_id", runId);
   const { error } = await supabase.from("payroll_runs").delete().eq("id", runId);
   if (error) redirect(`/payroll/${runId}?error=${encodeURIComponent(error.message)}`);
-  if (run.status === "finalized" || run.status === "paid") await restoreLoans(supabase, (slips ?? []) as Pick<Payslip, "details">[]);
+  if (run.status === "finalized" || run.status === "paid") await restoreLoans(supabase, (slips ?? []) as Pick<Payslip, "details" | "employee_id">[]);
   await supabase.from("deletion_log").insert({
     what: "payroll",
     description: `Payroll ${run.period_start} to ${run.period_end} (${run.status}) with ${slips?.length ?? 0} payslip(s)`,

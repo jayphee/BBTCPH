@@ -3,7 +3,8 @@ import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, money, runTitle, WEEKDAYS } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
-import type { Employee, EmployeeRequest, HolidayRequest, Memo, PayrollRun } from "@/lib/types";
+import type { Employee, EmployeeRequest, HolidayRequest, Memo, PayrollRun, Separation } from "@/lib/types";
+import { reviewSeparation } from "../employees/separation-actions";
 import { reviewMemo } from "../memos/actions";
 import HolidayRequestCard from "@/components/HolidayRequestCard";
 import StatusBadge from "@/components/StatusBadge";
@@ -12,14 +13,16 @@ import { reviewRequest } from "../employees/actions";
 export default async function ApprovalsPage({ searchParams }: PageProps<"/approvals">) {
   const { notice, error } = await searchParams;
   const { supabase, isSuper } = await currentAdmin();
-  const [{ data: reqData }, { data: runData }, { data: recent }, { data: holData }, { data: memoData }] = await Promise.all([
+  const [{ data: reqData }, { data: runData }, { data: recent }, { data: holData }, { data: memoData }, { data: sepData }] = await Promise.all([
     supabase.from("employee_requests").select("*").eq("status", "pending").order("requested_at"),
     supabase.from("payroll_runs").select("*").eq("status", "submitted").order("period_start"),
     supabase.from("employee_requests").select("*").neq("status", "pending").order("reviewed_at", { ascending: false }).limit(10),
     supabase.from("holiday_requests").select("*").eq("status", "pending").order("requested_at"),
     supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, created_at, employees(last_name, first_name)")
       .eq("status", "pending").order("created_at"),
+    supabase.from("separations").select("*, employees(last_name, first_name, position, savings)").eq("status", "pending").order("requested_at"),
   ]);
+  const seps = (sepData ?? []) as (Separation & { employees: { last_name: string; first_name: string; position: string | null; savings: number } })[];
   const pendingMemos = (memoData ?? []) as unknown as (Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "created_at"> & { employees: { last_name: string; first_name: string } })[];
   const holidayRequests = (holData ?? []) as HolidayRequest[];
   const requests = (reqData ?? []) as EmployeeRequest[];
@@ -102,6 +105,27 @@ export default async function ApprovalsPage({ searchParams }: PageProps<"/approv
           );
         })}
         {!requests.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="h2">Terminations and resignations waiting for approval ({seps.length})</h2>
+        {seps.map((s) => (
+          <div key={s.id} className="card flex flex-wrap items-start justify-between gap-3">
+            <div className="text-sm">
+              <Link className="link font-medium" href={`/employees/${s.employee_id}`}>{s.employees.last_name}, {s.employees.first_name}</Link>
+              <span className={`badge ml-2 ${s.kind === "terminated" ? "bg-red-100 text-red-800" : "bg-slate-200 text-slate-700"}`}>{s.kind === "terminated" ? "Termination" : "Resignation"}</span>
+              <div className="mt-1">{s.kind === "terminated" ? "Effective" : "Last day"}: <b>{formatDate(s.effective_date)}</b> · Reason: {s.reason}</div>
+              <div className="text-xs text-slate-500">Requested by {s.requested_by_name ?? s.requested_by} · savings to release ₱{money(s.employees.savings)}</div>
+            </div>
+            {isSuper ? (
+              <div className="flex gap-2">
+                <form action={reviewSeparation.bind(null, s.id, true, "/approvals")}><button className="btn" data-sound="approve">Approve</button></form>
+                <form action={reviewSeparation.bind(null, s.id, false, "/approvals")}><button className="btn-secondary">Reject</button></form>
+              </div>
+            ) : <span className="badge bg-amber-100 text-amber-800">Waiting</span>}
+          </div>
+        ))}
+        {!seps.length && <p className="text-sm text-slate-500">Nothing waiting.</p>}
       </section>
 
       <section className="space-y-3">

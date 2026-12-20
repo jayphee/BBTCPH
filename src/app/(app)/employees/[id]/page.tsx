@@ -5,7 +5,8 @@ import { formatDate, memoNo, money, runTitle, todayPH } from "@/lib/format";
 import { employeeName, hoursFromTimes, round2 } from "@/lib/payroll";
 import { FIELD_LABELS, showValue } from "@/lib/fields";
 import { LEAVE_TYPES, type LeaveType } from "@/lib/leave";
-import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, Memo, PayrollRun, Payslip } from "@/lib/types";
+import type { AttendanceRow, Deduction, Employee, EmployeeLog, EmployeeRequest, LeaveCredit, Memo, PayrollRun, Payslip, Separation } from "@/lib/types";
+import SeparationPanel from "@/components/SeparationPanel";
 import StatusBadge from "@/components/StatusBadge";
 import EmployeeForm from "../EmployeeForm";
 import ConfirmDelete from "@/components/ConfirmDelete";
@@ -26,7 +27,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
   const { data: wage } = await supabase.from("app_settings").select("minimum_wage").maybeSingle();
   const minimumWage = Number(wage?.minimum_wage ?? 480);
 
-  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes] = await Promise.all([
+  const [slipsRes, attRes, dedRes, credRes, logRes, reqRes, mediaRes, memoRes, sepRes] = await Promise.all([
     supabase.from("payslips").select("*, payroll_runs(period_start, period_end, kind, status, pay_date)").eq("employee_id", id),
     supabase.from("attendance").select("*").eq("employee_id", id).gte("date", `${year}-01-01`).lte("date", `${year}-12-31`),
     supabase.from("deductions").select("*").eq("employee_id", id).order("start_date", { ascending: false }),
@@ -36,7 +37,10 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
     supabase.from("employee_media").select("photo, signature").eq("employee_id", id).maybeSingle(),
     supabase.from("memos").select("id, memo_no, memo_date, kind, subject, issued_by_name, acknowledged_at, created_by, status")
       .eq("employee_id", id).order("memo_date", { ascending: false }).order("memo_no", { ascending: false }),
+    supabase.from("separations").select("*").eq("employee_id", id).in("status", ["pending", "approved"]).maybeSingle(),
   ]);
+  const sep = sepRes.data as Separation | null;
+  const readOnly = e.status === "terminated" || e.status === "separated";
   const media = mediaRes.data as { photo: string | null; signature: string | null } | null;
   const memos = (memoRes.data ?? []) as Pick<Memo, "id" | "memo_no" | "memo_date" | "kind" | "subject" | "issued_by_name" | "acknowledged_at" | "created_by" | "status">[];
   const slips = ((slipsRes.data ?? []) as SlipWithRun[]).sort((a, b) => b.payroll_runs.period_start.localeCompare(a.payroll_runs.period_start));
@@ -98,6 +102,8 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
             {`${money(e.daily_rate)}/day`}{Number(e.daily_rate) <= minimumWage && " (minimum wage earner, no tax)"} · hired {formatDate(e.hire_date) || "—"} ·{" "}
             <Link className="link" href={`/savings/${e.id}`}>Savings ₱{money(e.savings ?? 0)}</Link>
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}
+            {e.status === "terminated" && <span className="badge ml-2 bg-red-100 text-red-800">Terminated</span>}
+            {e.status === "separated" && <span className="badge ml-2 bg-slate-200 text-slate-700">Separated</span>}
           </p>
         </div>
         </div>
@@ -109,7 +115,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
             action={deleteEmployee.bind(null, id)}
             label="Delete employee"
             title={`Delete ${employeeName(e)}?`}
-            warning={<>This permanently deletes the employee and <b>all</b> their records: {slips.length} payslip(s), attendance, leave credits, loans and change history. If they just left the company, set their status to Inactive instead.</>}
+            warning={<>This permanently deletes the employee and <b>all</b> their records: {slips.length} payslip(s), attendance, leave credits, loans and change history. If they just left the company, use Terminate or Resign instead.</>}
           />
         )}
         <form className="flex items-center gap-2">
@@ -121,6 +127,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
       </div>
       {sp.notice && <p className="notice">{String(sp.notice)}</p>}
       {sp.error && <p className="error">{String(sp.error)}</p>}
+      <SeparationPanel e={e} sep={sep} isSuper={isSuper} />
       {pending.length > 0 && (
         <p className="rounded bg-sky-50 p-2 text-sm text-sky-800">
           {pending.length} change{pending.length > 1 ? "s" : ""} to this employee waiting for super admin approval.{" "}
@@ -272,10 +279,12 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
         </ul>
       </section>
 
-      <details className="card" open={Boolean(sp.edit)}>
+      {readOnly ? (
+        <p className="card text-sm text-slate-600">This employee is {e.status}. The profile is read only.</p>
+      ) : <details className="card" open={Boolean(sp.edit)}>
         <summary className="h2 cursor-pointer">Edit employee details{!isSuper && " (needs super admin approval)"}</summary>
         <div className="mt-4"><EmployeeForm employee={e} isSuper={isSuper} branches={branches} media={media} minimumWage={minimumWage} /></div>
-      </details>
+      </details>}
     </div>
   );
 }
