@@ -88,7 +88,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                   <span className="w-28 font-medium">{formatDate(m.date)}</span>
                   <span className="min-w-40">{m.name}</span>
                   <span className="badge bg-red-100 text-red-800">No {m.missing}</span>
-                  <Link className="link ml-auto" href={`/attendance?date=${m.date}`}>{m.date === date ? "Fix below" : "Fix"}</Link>
+                  <Link className="link ml-auto" href={`/attendance?date=${m.date}#day`}>{m.date === date ? "Fix below" : "Fix"}</Link>
                 </li>
               ))}
             </ul>
@@ -105,7 +105,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                 <li key={x.date} className={`flex flex-wrap items-center gap-2 py-1.5 ${x.date === date ? "bg-amber-50" : ""}`}>
                   <span className="w-28 font-medium">{formatDate(x.date)}</span>
                   <span className="flex-1 text-slate-700">{x.names.join(" · ")}</span>
-                  <Link className="link" href={`/attendance?date=${x.date}`}>Open day</Link>
+                  <Link className="link" href={`/attendance?date=${x.date}#day`}>Open day</Link>
                 </li>
               ))}
             </ul>
@@ -119,7 +119,8 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <a className="btn-secondary" href={`/attendance?date=${shiftDate(date, -1)}`}>Previous day</a>
-        <form className="flex gap-2">
+        {/* key: remount on a new date, so the inputs show that day's values after an in-app link. */}
+        <form key={date} className="flex gap-2">
           <input className="input" type="date" name="date" defaultValue={date} />
           <button className="btn-secondary">Go</button>
         </form>
@@ -134,7 +135,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
       {sp.saved && <p className="rounded bg-red-50 p-2 text-sm text-red-800">Saved.</p>}
       {sp.error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{String(sp.error)}</p>}
 
-      <form action={saveAttendance.bind(null, date)} className="card overflow-x-auto p-0">
+      <form key={date} id="day" action={saveAttendance.bind(null, date)} className="card scroll-mt-4 overflow-x-auto p-0">
         <div className="flex flex-wrap gap-2 p-3">
           <FillSchedule />
           <button className="btn" type="submit">Save attendance for {formatDate(date)}</button>

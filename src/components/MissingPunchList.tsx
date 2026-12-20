@@ -15,7 +15,7 @@ export default function MissingPunchList({ items }: { items: MissingPunch[] }) {
             <span className="font-medium">{formatDate(m.date)}</span>
             <span>{m.name}</span>
             <span className="badge bg-red-100 text-red-800">No {m.missing}</span>
-            <Link className="link" href={`/attendance?date=${m.date}`}>Fix in Attendance</Link>
+            <Link className="link" href={`/attendance?date=${m.date}#day`}>Fix in Attendance</Link>
           </li>
         ))}
       </ul>
