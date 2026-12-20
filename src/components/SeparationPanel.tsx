@@ -3,6 +3,7 @@ import { formatDate, money, todayPH } from "@/lib/format";
 import type { Employee, Separation } from "@/lib/types";
 import StatusBadge from "@/components/StatusBadge";
 import SeparationDialog from "@/components/SeparationDialog";
+import ConfirmAction from "@/components/ConfirmAction";
 import { cancelSeparation, requestSeparation, reviewSeparation } from "@/app/(app)/employees/separation-actions";
 
 const KIND = { terminated: "Termination", resigned: "Resignation" } as const;
@@ -29,9 +30,13 @@ export default function SeparationPanel({ e, sep, isSuper }: { e: Employee; sep:
           <div className="flex flex-wrap gap-2">
             <Link className="btn" href={`/print/separation/${sep.id}`} target="_blank">Print {sep.kind === "terminated" ? "termination letter" : "resignation acceptance"}</Link>
             {isSuper && (
-              <form action={cancelSeparation.bind(null, sep.id, e.id)}>
-                <button className="btn-secondary" title="Undo and make the employee active again">Cancel {KIND[sep.kind].toLowerCase()}</button>
-              </form>
+              <ConfirmAction action={cancelSeparation.bind(null, sep.id, e.id)} buttonTitle="Undo and make the employee active again"
+                label={`Cancel ${KIND[sep.kind].toLowerCase()}`} confirmLabel={`Yes, cancel ${KIND[sep.kind].toLowerCase()}`}
+                title={`Cancel ${e.first_name} ${e.last_name}'s ${KIND[sep.kind].toLowerCase()}?`}
+                warning={<>
+                  <p>The employee becomes <b>active</b> again, the profile can be edited, and they are included in payroll after {formatDate(sep.effective_date)}.</p>
+                  <p className="mt-2">The approved {KIND[sep.kind].toLowerCase()} and its letter will no longer apply. To end employment later, you will need a new request.</p>
+                </>} />
             )}
           </div>
         </div>
