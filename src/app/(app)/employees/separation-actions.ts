@@ -29,12 +29,12 @@ export async function requestSeparation(employeeId: string, kind: "terminated" |
     .select("id").single();
   if (error) done(back, "error", error.message.includes("separations_one_open") ? "There is already a request for this employee." : error.message);
   const letterError = await saveLetter(supabase, row!.id, formData.get("letter"));
-  if (letterError) done(back, "error", `Saved, but the letter file was not: ${letterError}`);
   if (isSuper) {
     const r = await supabase.rpc("review_separation", { p_id: row!.id, p_approve: true, p_note: null });
     if (r.error) done(back, "error", r.error.message);
   }
   refresh(employeeId);
+  if (letterError) done(back, "error", `${isSuper ? "Saved" : "Sent for approval"}, but the letter file was not attached: ${letterError} You can attach it on this page.`);
   done(back, "notice", isSuper ? (kind === "terminated" ? "Employee terminated." : "Resignation recorded.") : "Sent to the super admin for approval.");
 }
 
