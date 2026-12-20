@@ -95,6 +95,12 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         <Field name="separation_date" label="Separation date" e={e} type="date" />
         <DayRateField initial={Number(e?.daily_rate ?? minimumWage)} minimumWage={minimumWage} />
         <div>
+          <label className="label" htmlFor="savings">Savings (₱)</label>
+          <input className="input" id="savings" name="savings" type="number" step="0.01" min="0"
+            defaultValue={Number(e?.savings ?? 0) || ""} placeholder="0.00" />
+          <p className="mt-1 text-xs text-slate-500">Stored amount only; not deducted from pay. Also editable on the Savings page.</p>
+        </div>
+        <div>
           <label className="label" htmlFor="shift_start">Shift start</label>
           <input className="input" id="shift_start" name="shift_start" type="time" defaultValue={e?.shift_start?.slice(0, 5) ?? "07:30"} />
         </div>

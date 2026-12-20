@@ -33,6 +33,8 @@ export async function saveEmployee(id: string | null, formData: FormData) {
   row.tax_exempt = false;
   row.pay_basis = "hourly";
   row.hourly_rate = Math.round((row.daily_rate as number) / 8 * 10000) / 10000;
+  const savings = Number(formData.get("savings") || 0);
+  row.savings = Number.isFinite(savings) && savings > 0 ? Math.round(savings * 100) / 100 : 0;
   row.shift_start = String(formData.get("shift_start") || "07:30");
   row.shift_end = String(formData.get("shift_end") || "17:30");
   row.rest_day = Number(formData.get("rest_day"));

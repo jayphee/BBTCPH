@@ -30,6 +30,8 @@ export interface Employee {
   thirteenth_month_eligible: boolean;
   branch_id: string;
   daily_rate: number;
+  /** Savings amount kept for the employee (a stored value, not deducted from pay). */
+  savings: number;
   sss_no: string | null;
   philhealth_no: string | null;
   pagibig_no: string | null;
@@ -208,3 +210,4 @@ export interface Memo {
   printed_by: string | null;
   signed_marked_by: string | null;
 }
+
