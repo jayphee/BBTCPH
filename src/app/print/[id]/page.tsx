@@ -104,7 +104,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
     ...(d.contributionBase === 0
       ? [["SSS / PhilHealth / Pag-IBIG / tax: deducted on the 30th", 0] as [string, number]]
       : [
-          [d.contributionBase ? `SSS (month's net salary ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
+          [d.contributionBase ? `SSS (month's basis ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
           ["PhilHealth", d.philhealth.employee] as [string, number],
           ["Pag-IBIG", d.pagibig.employee] as [string, number],
         ]),

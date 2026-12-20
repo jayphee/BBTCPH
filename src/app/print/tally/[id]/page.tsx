@@ -9,13 +9,13 @@ import type { BranchInfo } from "@/components/DocHeader";
 
 type D = Payslip["details"];
 const COLS: { label: string; get: (d: D) => number }[] = [
-  { label: "Gross salary", get: (d) => d.basicPay },
+  { label: "Gross salary", get: (d) => d.basicPay - (d.paidNotWorked ?? 0) },
   { label: "Absent", get: (d) => -((d.notEmployedDeduction ?? 0) + d.absenceDeduction) },
   { label: "Late", get: (d) => -(d.lateFines ?? (d.undertimeDeduction == null ? d.lateUndertimeDeduction : 0)) },
   { label: "Undertime", get: (d) => -(d.undertimeDeduction ?? 0) },
-  { label: "Net salary", get: (d) => d.basicPay - (d.notEmployedDeduction ?? 0) - d.absenceDeduction - d.lateUndertimeDeduction },
+  { label: "Net salary", get: (d) => d.basicPay - (d.paidNotWorked ?? 0) - (d.notEmployedDeduction ?? 0) - d.absenceDeduction - d.lateUndertimeDeduction },
   { label: "OT", get: (d) => d.overtimePay },
-  { label: "Holiday / RD / ND", get: (d) => d.holidayRestDayPremium + d.nightDiffPay },
+  { label: "Holiday / RD / ND", get: (d) => (d.paidNotWorked ?? 0) + d.holidayRestDayPremium + d.nightDiffPay },
   { label: "Allowances / 13th", get: (d) => d.taxableAllowances + d.nonTaxableAllowances },
   { label: "Total earnings", get: (d) => d.grossPay },
   { label: "SSS", get: (d) => d.sss.employee },

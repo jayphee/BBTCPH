@@ -44,7 +44,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
 
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
-    basic: total((s) => s.details.basicPay),
+    basic: total((s) => s.details.basicPay - (s.details.paidNotWorked ?? 0)),
     absent: total((s) => s.details.absenceDeduction + s.details.lateUndertimeDeduction + (s.details.notEmployedDeduction ?? 0)),
     gross: total((s) => s.details.grossPay),
     sssEe: total((s) => s.details.sss.employee), sssEr: total((s) => s.details.sss.employer + s.details.sss.ec),
@@ -187,10 +187,10 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
               return (
                 <tr key={s.id}>
                   <td>{s.employee_snapshot.name}</td>
-                  <td className="num">{money(d.basicPay)}</td>
+                  <td className="num">{money(round2(d.basicPay - (d.paidNotWorked ?? 0)))}</td>
                   <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)))}</td>
-                  <td className="num font-medium">{money(round2(d.basicPay - (d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0))))}</td>
-                  <td className="num">{money(d.overtimePay + d.nightDiffPay + d.holidayRestDayPremium)}</td>
+                  <td className="num font-medium">{money(round2(d.basicPay - (d.paidNotWorked ?? 0) - (d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0))))}</td>
+                  <td className="num">{money(round2((d.paidNotWorked ?? 0) + d.overtimePay + d.nightDiffPay + d.holidayRestDayPremium))}</td>
                   <td className="num">{money(d.taxableAllowances + d.nonTaxableAllowances)}</td>
                   <td className="num font-medium">{money(d.grossPay)}</td>
                   <td className="num">{money(d.sss.employee)}</td>
