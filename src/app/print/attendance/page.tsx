@@ -144,7 +144,7 @@ export default async function AttendanceReport({ searchParams }: PageProps<"/pri
                   <td>{d.status}</td><td>{t12(d.timeIn)}</td><td>{t12(d.timeOut)}</td>
                   <td className="n">{d.hours || ""}</td><td className="n">{d.late || ""}</td><td className="n">{d.fine ? d.fine.toFixed(2) : ""}</td>
                   <td className="n">{d.undertime || ""}</td><td className="n">{d.ot ? `${d.ot} ${d.otStatus === "approved" ? "✓" : `(${d.otStatus})`}` : ""}</td>
-                  <td className="text-[9px]">{[d.holiday, d.late > tierMax ? `Late over ${tierMax} min: deducted per hour` : null, d.remarks && d.remarks !== "Fingerprint" ? d.remarks : null].filter(Boolean).join(" · ")}</td>
+                  <td className="text-[9px]">{[d.holiday, d.late > tierMax ? `Late over ${tierMax} min: deducted per hour` : null, d.remarks && !["Fingerprint", "Attendance upload"].includes(d.remarks) ? d.remarks : null].filter(Boolean).join(" · ")}</td>
                 </tr>
               ))}
               {!r.days.length && <tr><td colSpan={11} className="text-slate-500">No attendance in this period.</td></tr>}

@@ -92,7 +92,12 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
           </select>
         </div>
         <Field name="hire_date" label="Hire date" e={e} type="date" />
-        <Field name="separation_date" label="Separation date" e={e} type="date" />
+        <div>
+          <label className="label" htmlFor="separation_date_view">Separation / Termination date</label>
+          <input className="input cursor-not-allowed bg-slate-50 text-slate-500" id="separation_date_view" readOnly disabled
+            value={e?.separation_date ?? ""} placeholder="Set automatically" type={e?.separation_date ? "date" : "text"} />
+          <p className="mt-1 text-xs text-slate-500">Filled in by the system when the employee resigns or is terminated.</p>
+        </div>
         <DayRateField initial={Number(e?.daily_rate ?? minimumWage)} minimumWage={minimumWage} />
         <div>
           <label className="label" htmlFor="savings">Savings (₱)</label>

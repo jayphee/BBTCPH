@@ -87,7 +87,7 @@ export default async function Dashboard() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Active employees" value={String(employees.length)} href="/employees" />
-        <Stat label="Last fingerprint upload" value={lastUpload ? formatDate(uploadDay(lastUpload.uploaded_at)) : "Never"}
+        <Stat label="Last attendance upload" value={lastUpload ? formatDate(uploadDay(lastUpload.uploaded_at)) : "Never"}
           sub={lastUpload ? lastUploadText : "Upload the device file after each cutoff"} href="/attendance/upload" />
         <Stat label="Payroll this month (net)" value={`₱ ${money(total((x) => x.netPay))}`}
           sub={`Gross ₱ ${money(total((x) => x.grossPay))} · ${monthRuns.length} payday${monthRuns.length === 1 ? "" : "s"}`} href="/payroll" />

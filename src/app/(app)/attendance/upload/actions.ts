@@ -16,7 +16,7 @@ export async function uploadFingerprint(formData: FormData) {
   const file = formData.get("file");
   if (!(file instanceof File) || !file.size) back(`error=${encodeURIComponent("Choose the attendance file first.")}`);
   const f = file as File;
-  if (f.size > 3_000_000) back(`error=${encodeURIComponent("That file is too large. Upload the daily .xls from the fingerprint device.")}`);
+  if (f.size > 3_000_000) back(`error=${encodeURIComponent("That file is too large. Upload the daily .xls from the attendance device.")}`);
 
   let parsed;
   try {
@@ -44,7 +44,7 @@ export async function uploadFingerprint(formData: FormData) {
     status: "present",
     time_in: r.timeIn,
     time_out: r.timeOut,
-    remarks: r.note ? `Fingerprint: ${r.note}` : "Fingerprint",
+    remarks: r.note ? `Attendance upload: ${r.note}` : "Attendance upload",
   }));
   // Never overwrite: days already recorded (by hand or an earlier upload) are kept as they are.
   const { data: inserted, error } = rows.length
@@ -56,8 +56,8 @@ export async function uploadFingerprint(formData: FormData) {
   const notes = [
     ...rows.filter((r) => !added.has(`${r.employee_id}|${r.date}`))
       .map((r) => ({ kind: "kept", date: r.date, name: nameOf(r.employee_id), text: "Already recorded, kept the existing entry" })),
-    ...rows.filter((r) => added.has(`${r.employee_id}|${r.date}`) && r.remarks !== "Fingerprint")
-      .map((r) => ({ kind: "check", date: r.date, name: nameOf(r.employee_id), text: r.remarks.replace(/^Fingerprint: /, "") })),
+    ...rows.filter((r) => added.has(`${r.employee_id}|${r.date}`) && r.remarks !== "Attendance upload")
+      .map((r) => ({ kind: "check", date: r.date, name: nameOf(r.employee_id), text: r.remarks.replace(/^Attendance upload: /, "") })),
   ];
 
   const { data: log, error: logErr } = await supabase.from("attendance_uploads").insert({

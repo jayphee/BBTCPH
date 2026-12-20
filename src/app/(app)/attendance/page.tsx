@@ -71,7 +71,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="h1">Attendance</h1>
-        <a className="btn" href="/attendance/upload">Upload fingerprint file</a>
+        <a className="btn" href="/attendance/upload">Upload attendance file</a>
       </div>
       <section className={`card space-y-3 ${missing.length ? "border-red-300" : ""}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -180,7 +180,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                   <td className="num">{calc ? calc.hoursWorked : ""}</td>
                   <td className="num">{calc?.overtimeHours || ""}</td>
                   <td className="num">{calc?.lateMinutes ? `${calc.lateMinutes} min` : ""}</td>
-                  <td><input className="input min-w-32" name={`${e.id}.remarks`} defaultValue={r?.remarks ?? ""} /></td>
+                  <td><input className="input min-w-32" name={`${e.id}.remarks`} defaultValue={r?.remarks?.replace(/^Fingerprint/, "Attendance upload") ?? ""} /></td>
                 </tr>
               );
             })}

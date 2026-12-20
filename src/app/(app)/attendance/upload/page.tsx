@@ -21,9 +21,9 @@ export default async function UploadPage({ searchParams }: PageProps<"/attendanc
     <div className="space-y-6">
       <div>
         <Link href="/attendance" className="link text-sm">← Attendance</Link>
-        <h1 className="h1 mt-1">Upload fingerprint attendance{branch && <span className="text-slate-400"> · {branch.name}</span>}</h1>
+        <h1 className="h1 mt-1">Upload attendance{branch && <span className="text-slate-400"> · {branch.name}</span>}</h1>
         <p className="text-sm text-slate-600">
-          Upload the <b>Employee Attendance Record</b> (.xls) from the fingerprint device at the end of every day.
+          Upload the <b>Employee Attendance Record</b> (.xls) from the attendance device at the end of every day.
           The device&apos;s User ID must match the employee no. in the employee profile.
         </p>
       </div>

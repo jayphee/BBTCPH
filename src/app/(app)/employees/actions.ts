@@ -6,7 +6,7 @@ import { MAX_LEN } from "@/lib/fields";
 
 const TEXT = [
   "employee_no", "last_name", "first_name", "middle_name", "birth_date", "gender", "civil_status",
-  "address", "phone", "email", "position", "department", "hire_date", "separation_date", "status",
+  "address", "phone", "email", "position", "department", "hire_date", "status",
   "sss_no", "philhealth_no", "pagibig_no", "tin", "bank_name", "bank_account_no",
   "emergency_contact_name", "emergency_contact_phone", "notes",
 ] as const;
