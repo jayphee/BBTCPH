@@ -18,14 +18,14 @@ export default function HighlightMissing({ formId }: { formId: string }) {
         const tout = row.querySelector<HTMLInputElement>("input[name$='.time_out']");
         const hasIn = !!tin?.value, hasOut = !!tout?.value;
         const missing = status === "present" && hasIn !== hasOut;
-        const odd = status !== "present" && (hasIn || hasOut);
+        const odd = status !== "present" && status !== "off" && (hasIn || hasOut);
         row.classList.toggle("row-missing", missing);
         row.classList.toggle("row-check", odd);
         tin?.classList.toggle("input-missing", missing && !hasIn);
         tout?.classList.toggle("input-missing", missing && !hasOut);
         const tag = row.querySelector<HTMLElement>("[data-tag]");
         if (tag) {
-          tag.textContent = missing ? (hasIn ? "Missing time out" : "Missing time in") : odd ? "Not present but has a time" : "";
+          tag.textContent = missing ? (hasIn ? "Missing time out" : "Missing time in") : odd ? "Times will be cleared on save" : "";
           tag.className = missing ? "badge ml-1 bg-red-100 text-red-800" : odd ? "badge ml-1 bg-amber-100 text-amber-800" : "hidden";
         }
         if (missing && !first) first = row;

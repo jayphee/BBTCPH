@@ -13,14 +13,16 @@ export async function saveAttendance(date: string, formData: FormData) {
   const ids = formData.getAll("employee_id").map(String);
   const rows = ids.map((id) => {
     const [status, leaveType] = String(formData.get(`${id}.status`)).split(":");
-    const timeIn = time(formData.get(`${id}.time_in`));
-    const timeOut = time(formData.get(`${id}.time_out`));
+    // Absent or on leave: the choice wins and any punch times are cleared.
+    const away = status === "absent" || status === "paid_leave" || status === "unpaid_leave";
+    const timeIn = away ? null : time(formData.get(`${id}.time_in`));
+    const timeOut = away ? null : time(formData.get(`${id}.time_out`));
     const brk = String(formData.get(`${id}.break_minutes`) ?? "").trim();
     return {
       employee_id: id,
       date,
-      // Entering both times marks the person present.
-      status: timeIn && timeOut && (status === "absent" || status === "off") ? "present" : status,
+      // Entering both times on a rest day or holiday ("Off") marks the person present (they worked).
+      status: timeIn && timeOut && status === "off" ? "present" : status,
       leave_type: status === "paid_leave" ? (leaveType ?? "Other") : null,
       time_in: timeIn,
       time_out: timeOut,

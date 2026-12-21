@@ -145,7 +145,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
           <HighlightMissing formId="day" />
           <span className="self-center text-xs text-slate-500">
             <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-100 align-middle ring-1 ring-red-300" />Missing time in or out
-            <span className="ml-3 mr-1 inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle ring-1 ring-amber-300" />Not present but has a time
+            <span className="ml-3 mr-1 inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle ring-1 ring-amber-300" />Absent/leave: times will be cleared on save
           </span>
         </div>
         <table className="table whitespace-nowrap">
