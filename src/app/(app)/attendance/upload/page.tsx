@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/format";
 import { uploadFingerprint } from "./actions";
+import MissingPunchList from "@/components/MissingPunchList";
+import { missingPunches } from "@/lib/missingPunches";
 
 type Upload = {
   id: string; file_name: string | null; period_start: string | null; period_end: string | null; employees: number;
@@ -16,11 +17,15 @@ export default async function UploadPage({ searchParams }: PageProps<"/attendanc
   const { data } = await supabase.from("attendance_uploads").select("*").order("uploaded_at", { ascending: false }).limit(60);
   const uploads = (data ?? []) as Upload[];
   const result = upload ? uploads.find((u) => u.id === upload) : null;
+  // Days from this file that still need a fix, read fresh so the list shrinks as they're fixed.
+  const stillMissing = result?.period_start && result.period_end
+    ? await missingPunches(supabase, result.period_start, result.period_end)
+    : [];
 
   return (
     <div className="space-y-6">
       <div>
-        <Link href="/attendance" className="link text-sm">← Attendance</Link>
+        <a href="/attendance" className="link text-sm">← Attendance</a>
         <h1 className="h1 mt-1">Upload attendance{branch && <span className="text-slate-400"> · {branch.name}</span>}</h1>
         <p className="text-sm text-slate-600">
           Upload the <b>Employee Attendance Record</b> (.xls) from the attendance device at the end of every day.
@@ -40,6 +45,7 @@ export default async function UploadPage({ searchParams }: PageProps<"/attendanc
           <Notes notes={result.notes} />
         </section>
       )}
+      {result && <MissingPunchList items={stillMissing} />}
 
       <form action={uploadFingerprint} className="card flex flex-wrap items-end gap-3">
         <div className="min-w-64 flex-1">

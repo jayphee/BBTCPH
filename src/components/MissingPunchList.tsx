@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { formatDate } from "@/lib/format";
 import type { MissingPunch } from "@/lib/missingPunches";
 
@@ -15,7 +14,7 @@ export default function MissingPunchList({ items }: { items: MissingPunch[] }) {
             <span className="font-medium">{formatDate(m.date)}</span>
             <span>{m.name}</span>
             <span className="badge bg-red-100 text-red-800">No {m.missing}</span>
-            <Link className="link" href={`/attendance?date=${m.date}#day`}>Fix in Attendance</Link>
+            <a className="link" href={`/attendance?date=${m.date}#day`}>Fix in Attendance</a>
           </li>
         ))}
       </ul>
