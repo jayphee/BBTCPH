@@ -7,6 +7,7 @@ import { LEAVE_TYPES } from "@/lib/leave";
 import type { AttendanceRow, Employee, Holiday } from "@/lib/types";
 import { saveAttendance } from "./actions";
 import FillSchedule from "./FillSchedule";
+import HighlightMissing from "./HighlightMissing";
 
 const STATUS = [
   ["present", "Present"],
@@ -141,6 +142,11 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
         <div className="flex flex-wrap gap-2 p-3">
           <FillSchedule />
           <button className="btn" type="submit">Save attendance for {formatDate(date)}</button>
+          <HighlightMissing formId="day" />
+          <span className="self-center text-xs text-slate-500">
+            <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-100 align-middle ring-1 ring-red-300" />Missing time in or out
+            <span className="ml-3 mr-1 inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle ring-1 ring-amber-300" />Not present but has a time
+          </span>
         </div>
         <table className="table whitespace-nowrap">
           <thead>
@@ -162,10 +168,11 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                   })
                 : null;
               return (
-                <tr key={e.id}>
+                <tr key={e.id} data-row>
                   <td>
                     <input type="hidden" name="employee_id" value={e.id} />
                     {employeeName(e)}
+                    <span data-tag className="hidden" />
                     {isRest && <span className="badge ml-1 bg-slate-100 text-slate-600">rest day</span>}
                   </td>
                   <td className="text-xs text-slate-500">{hhmm(e.shift_start)}–{hhmm(e.shift_end)}</td>
