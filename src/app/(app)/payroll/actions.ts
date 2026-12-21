@@ -157,23 +157,43 @@ async function generate(supabase: Supabase, runId: string) {
   }));
   const minimumWage = Number(settings.data?.minimum_wage ?? 480);
   const lateTiers = parseLateTiers(settings.data?.late_tiers);
-  // SSS, PhilHealth, Pag-IBIG and tax are deducted on the 2nd cutoff only, from the whole month:
-  // look up each employee's net salary and taxable pay on this month's 1st cutoff.
+  // SSS, PhilHealth, Pag-IBIG and tax are deducted once a month, from the whole month's net salary
+  // (excluding pay for holidays not worked). Settings decides when:
+  //  - same_month_30th: on the 2nd cutoff, from this month's 1st cutoff + this cutoff;
+  //  - prev_month_15th: on the 1st cutoff, from the previous month's two cutoffs.
+  const previousMonthMode = settings.data?.contribution_schedule === "prev_month_15th";
   const prior = new Map<string, { netSalary: number; taxable: number }>();
-  if (Number(run.cutoff) === 2) {
-    const { data: firstRun } = await supabase.from("payroll_runs").select("id")
-      .eq("period_start", `${run.period_start.slice(0, 7)}-01`).eq("kind", "regular").eq("branch_id", run.branch_id).maybeSingle();
-    if (firstRun) {
-      const { data: firstSlips } = await supabase.from("payslips").select("employee_id, details").eq("payroll_run_id", firstRun.id);
-      for (const fs of firstSlips ?? []) {
-        const d = fs.details as Payslip["details"];
-        const netSalary = Number(d.basicEarned ?? d.basicPay - d.notEmployedDeduction - d.absenceDeduction - d.lateUndertimeDeduction);
-        prior.set(fs.employee_id, { netSalary, taxable: Number(d.taxablePay ?? d.taxableIncome ?? 0) });
-      }
+  const addPrior = async (periodStart: string) => {
+    const { data: r } = await supabase.from("payroll_runs").select("id")
+      .eq("period_start", periodStart).eq("kind", "regular").eq("branch_id", run.branch_id).maybeSingle();
+    if (!r) return;
+    const { data: slips } = await supabase.from("payslips").select("employee_id, details").eq("payroll_run_id", r.id);
+    for (const fs of slips ?? []) {
+      const d = fs.details as Payslip["details"];
+      const netSalary = Number(d.contributionNet
+        ?? (d.basicEarned ?? d.basicPay - d.notEmployedDeduction - d.absenceDeduction - d.lateUndertimeDeduction) - (d.paidNotWorked ?? 0));
+      const p = prior.get(fs.employee_id) ?? { netSalary: 0, taxable: 0 };
+      prior.set(fs.employee_id, {
+        netSalary: round2(p.netSalary + netSalary),
+        taxable: round2(p.taxable + Number(d.taxablePay ?? d.taxableIncome ?? 0)),
+      });
     }
+  };
+  if (Number(run.cutoff) === 2) {
+    await addPrior(`${run.period_start.slice(0, 7)}-01`);
+  } else if (previousMonthMode) {
+    const [y, m] = run.period_start.split("-").map(Number);
+    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+    await addPrior(`${prev}-01`);
+    await addPrior(`${prev}-16`);
   }
   const employees = ((emps.data ?? []) as Employee[]).filter((e) => isEmployedDuring(e, run.period_start, run.period_end));
   const adjustments = (adj.data ?? []) as Adjustment[];
+  // Net salary from payrolls made before this system (e.g. last month's, for the 15th) counts toward contributions.
+  for (const a of adjustments.filter((x) => x.kind === "prior_net_salary")) {
+    const p = prior.get(a.employee_id) ?? { netSalary: 0, taxable: 0 };
+    prior.set(a.employee_id, { netSalary: round2(p.netSalary + Number(a.amount)), taxable: round2(p.taxable + Number(a.amount)) });
+  }
 
   // 13th month pay is added automatically to the payday chosen in Settings.
   const s13 = settings.data as { thirteenth_month_month?: number; thirteenth_month_cutoff?: number } | null;
@@ -201,6 +221,7 @@ async function generate(supabase: Supabase, runId: string) {
       minimumWage,
       lateTiers,
       prior,
+      priorIsPreviousMonth: previousMonthMode,
     };
     let { details, snapshot } = buildPayslip(args);
     const final = isFinal(employee);
@@ -318,6 +339,8 @@ export async function approveRun(runId: string) {
       await supabase.from("employees").update({ savings: 0, updated_at: new Date().toISOString() }).eq("id", s.employee_id);
     }
   }
+  // Savings deducted this payday go into each employee's savings.
+  await moveSavings(supabase, (slips ?? []) as Pick<Payslip, "employee_id" | "details">[], 1);
   const taken = new Map<string, number>();
   for (const s of (slips ?? []) as Pick<Payslip, "details">[]) {
     for (const d of s.details.deductionItems) {
@@ -367,8 +390,21 @@ export async function deleteDraftRun(runId: string) {
   redirect("/payroll");
 }
 
+/** Adds (sign 1) or takes back (sign -1) the savings deducted on these payslips. */
+async function moveSavings(supabase: Supabase, slips: Pick<Payslip, "employee_id" | "details">[], sign: 1 | -1) {
+  for (const s of slips) {
+    const deposit = (s.details.deductionItems ?? []).filter((i) => i.savingsDeposit).reduce((t, i) => t + i.amount, 0);
+    if (deposit <= 0 || !s.employee_id) continue;
+    const { data: e } = await supabase.from("employees").select("savings").eq("id", s.employee_id).single();
+    await supabase.from("employees")
+      .update({ savings: round2(Math.max(0, Number(e?.savings ?? 0) + sign * deposit)), updated_at: new Date().toISOString() })
+      .eq("id", s.employee_id);
+  }
+}
+
 /** Gives back loan amounts taken by payslips of an approved payroll that is being deleted. */
 async function restoreLoans(supabase: Supabase, slips: Pick<Payslip, "details" | "employee_id">[]) {
+  await moveSavings(supabase, slips, -1);
   // Savings paid out on a deleted final payslip go back to the employee.
   for (const s of slips) {
     const released = (s.details.nonTaxableAllowanceItems ?? []).filter((i) => i.savingsRelease).reduce((t, i) => t + i.amount, 0);

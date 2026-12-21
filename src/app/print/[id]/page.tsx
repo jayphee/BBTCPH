@@ -102,9 +102,11 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
   ];
   const deductions: [string, number][] = t ? d.deductionItems.map((i): [string, number] => [i.label, i.amount]) : [
     ...(d.contributionBase === 0
-      ? [["SSS / PhilHealth / Pag-IBIG / tax: deducted on the 30th", 0] as [string, number]]
+      ? [[`SSS / PhilHealth / Pag-IBIG / tax: deducted on the ${d.contributionsOn ?? "30th"}`, 0] as [string, number]]
       : [
-          [d.contributionBase ? `SSS (month's basis ₱${money(d.contributionBase)})` : "SSS", d.sss.employee] as [string, number],
+          [d.contributionBase
+            ? `SSS${d.contributionsFor ? ` for ${monthName(d.contributionsFor)}` : ""} (month's basis ₱${money(d.contributionBase)})`
+            : "SSS", d.sss.employee] as [string, number],
           ["PhilHealth", d.philhealth.employee] as [string, number],
           ["Pag-IBIG", d.pagibig.employee] as [string, number],
         ]),
@@ -184,4 +186,8 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
       </div>
     </section>
   );
+}
+
+function monthName(ym: string) {
+  return new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-PH", { month: "short", year: "numeric", timeZone: "UTC" });
 }

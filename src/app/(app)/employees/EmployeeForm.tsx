@@ -117,7 +117,19 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
           <label className="label" htmlFor="savings">Savings (₱)</label>
           <input className="input" id="savings" name="savings" type="number" step="0.01" min="0"
             defaultValue={Number(e?.savings ?? 0) || ""} placeholder="0.00" />
-          <p className="mt-1 text-xs text-slate-500">Stored amount only; not deducted from pay. Also editable on the Savings page.</p>
+          <p className="mt-1 text-xs text-slate-500">Current balance. Also editable on the Savings page.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="savings_per_payday">Savings deducted per payday (₱)</label>
+          <input className="input" id="savings_per_payday" name="savings_per_payday" type="number" step="0.01" min="0"
+            defaultValue={Number(e?.savings_per_payday ?? 0) || ""} placeholder="0.00" />
+          <p className="mt-1 text-xs text-slate-500">Taken from every payslip and added to the savings balance when the payroll is approved. Leave blank for none.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="daily_allowance">Daily allowance (₱)</label>
+          <input className="input" id="daily_allowance" name="daily_allowance" type="number" step="0.01" min="0"
+            defaultValue={Number(e?.daily_allowance ?? 0) || ""} placeholder="0.00" />
+          <p className="mt-1 text-xs text-slate-500">Paid for each day worked (half for a half day), not taxed.</p>
         </div>
         <div>
           <label className="label" htmlFor="shift_start">Shift start</label>

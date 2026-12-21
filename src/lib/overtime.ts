@@ -19,7 +19,7 @@ export async function syncOvertime(supabase: Supabase, start: string, end: strin
   const [{ data: att }, { data: emps }, { data: existing }] = await Promise.all([
     supabase.from("attendance").select("employee_id, date, status, time_in, time_out, break_minutes")
       .gte("date", start).lte("date", end).not("time_in", "is", null).not("time_out", "is", null),
-    supabase.from("employees").select("id, shift_start, shift_end, break_minutes"),
+    supabase.from("employees").select("id, status, shift_start, shift_end, break_minutes"),
     supabase.from("overtime_requests").select("id, employee_id, date, hours, status").gte("date", start).lte("date", end),
   ]);
   const empById = new Map(((emps ?? []) as Employee[]).map((e) => [e.id, e]));
@@ -29,7 +29,8 @@ export async function syncOvertime(supabase: Supabase, start: string, end: strin
   const removals: string[] = [];
   for (const a of (att ?? []) as AttendanceRow[]) {
     const e = empById.get(a.employee_id);
-    if (!e || a.status !== "present") continue;
+    // Inactive employees are not paid, so no overtime to approve.
+    if (!e || e.status === "inactive" || a.status !== "present") continue;
     const { overtimeHours } = hoursFromTimes(a.time_in!, a.time_out!, {
       shiftStart: e.shift_start ?? "07:30", shiftEnd: e.shift_end ?? "17:30", breakMinutes: a.break_minutes ?? e.break_minutes ?? 120,
     });

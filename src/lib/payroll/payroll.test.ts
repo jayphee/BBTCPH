@@ -137,10 +137,10 @@ import { hoursFromTimes } from "./time";
 describe("time in / time out", () => {
   const day = { shiftStart: "08:00", shiftEnd: "17:00", breakMinutes: 60 };
   it("a normal day is 8 hours", () => {
-    expect(hoursFromTimes("07:45", "17:00", day)).toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 0 });
+    expect(hoursFromTimes("07:45", "17:00", day)).toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 0, dayFraction: 1 });
   });
   it("late and undertime reduce hours", () => {
-    expect(hoursFromTimes("08:30", "16:00", day)).toEqual({ hoursWorked: 6.5, overtimeHours: 0, lateMinutes: 30, undertimeMinutes: 60, nightDiffHours: 0 });
+    expect(hoursFromTimes("08:30", "16:00", day)).toEqual({ hoursWorked: 6.5, overtimeHours: 0, lateMinutes: 30, undertimeMinutes: 60, nightDiffHours: 0, dayFraction: 1 });
   });
   it("overtime counts in 15-minute blocks, with night hours after 10 PM", () => {
     expect(hoursFromTimes("08:00", "19:40", day)).toMatchObject({ hoursWorked: 8, overtimeHours: 2.5 });
@@ -148,9 +148,19 @@ describe("time in / time out", () => {
   });
   it("handles a night shift", () => {
     expect(hoursFromTimes("22:00", "07:00", { shiftStart: "22:00", shiftEnd: "07:00", breakMinutes: 60 }))
-      .toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 8 });
+      .toEqual({ hoursWorked: 8, overtimeHours: 0, lateMinutes: 0, undertimeMinutes: 0, nightDiffHours: 8, dayFraction: 1 });
     expect(hoursFromTimes("00:30", "07:00", { shiftStart: "22:00", shiftEnd: "07:00", breakMinutes: 60 }))
       .toMatchObject({ lateMinutes: 150 });
+  });
+  it("counts half days and ignores very short punches", () => {
+    const shift = { shiftStart: "07:30", shiftEnd: "17:30", breakMinutes: 120 };
+    // Left before 1 PM: morning half, still late.
+    expect(hoursFromTimes("07:40", "11:32", shift)).toMatchObject({ dayFraction: 0.5, lateMinutes: 10, undertimeMinutes: 0 });
+    // Came in at 11:00 or later: afternoon half, not late.
+    expect(hoursFromTimes("13:11", "17:35", shift)).toMatchObject({ dayFraction: 0.5, lateMinutes: 0, undertimeMinutes: 0 });
+    // Under 2 hours between punches: not counted.
+    expect(hoursFromTimes("18:02", "18:23", shift)).toMatchObject({ dayFraction: 0, lateMinutes: 0 });
+    expect(hoursFromTimes("07:25", "17:31", shift)).toMatchObject({ dayFraction: 1 });
   });
 });
 
@@ -197,5 +207,33 @@ describe("13th month inside the payroll", () => {
     expect(thirteenthMonthItems(60_000)).toEqual({ amount: 5_000, nonTaxable: [{ label: "13th month pay", amount: 5_000 }], taxable: [] });
     expect(thirteenthMonthItems(1_200_000).taxable).toEqual([{ label: "13th month pay (taxable excess)", amount: 10_000 }]);
     expect(thirteenthMonthItems(0).nonTaxable).toEqual([]);
+  });
+});
+
+describe("company payroll rules", () => {
+  const employee = { payBasis: "hourly" as const, hourlyRate: 60, monthlyRate: 0, daysPerYear: 313 };
+  const tiers = [{ from: 6, to: 15, amount: 50 }, { from: 16, to: 30, amount: 100 }, { from: 31, to: 60, amount: 200 }];
+  const day = (date: string, extra: object = {}) => ({ date, holiday: "none" as const, isRestDay: false, status: "present" as const, hoursWorked: 8, ...extra });
+  it("pays half days at half the day rate and keeps morning late fines", () => {
+    const r = computePayslip({
+      employee, cutoff: 1, lateTiers: tiers,
+      attendance: [day("2026-12-01"), day("2026-12-02", { dayFraction: 0.5, lateMinutes: 10 }), day("2026-12-03", { dayFraction: 0 }), day("2026-12-04", { lateMinutes: 5 })],
+    });
+    expect(r.basicPay).toBe(1200); // 2.5 days x 480
+    expect(r.lateUndertimeDeduction).toBe(50);
+  });
+  it("deducts last month's contributions on the 15th, excluding holiday pay from the base", () => {
+    const r = computePayslip({
+      employee: { ...employee, noPhilhealth: false }, cutoff: 1, lateTiers: tiers,
+      attendance: [day("2026-12-01")],
+      monthlyContributions: { priorNetSalary: 6802.5, previousMonth: true },
+    });
+    expect(r.contributionBase).toBe(6802.5);
+    expect(r.sss.employee).toBe(350);
+    const second = computePayslip({
+      employee, cutoff: 2, lateTiers: tiers, attendance: [day("2026-12-16")],
+      monthlyContributions: { priorNetSalary: 5000, previousMonth: true },
+    });
+    expect(second.sss.employee).toBe(0);
   });
 });

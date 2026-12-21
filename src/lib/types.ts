@@ -34,6 +34,10 @@ export interface Employee {
   daily_rate: number;
   /** Savings amount kept for the employee (a stored value, not deducted from pay). */
   savings: number;
+  /** Amount deducted from every payslip and added to savings when the payroll is approved. */
+  savings_per_payday: number;
+  /** Non-taxable allowance paid per day worked. */
+  daily_allowance: number;
   sss_no: string | null;
   philhealth_no: string | null;
   pagibig_no: string | null;
@@ -101,7 +105,7 @@ export interface Adjustment {
   id: string;
   payroll_run_id: string;
   employee_id: string;
-  kind: "taxable_allowance" | "nontaxable_allowance" | "deduction" | "prior_basic";
+  kind: "taxable_allowance" | "nontaxable_allowance" | "deduction" | "prior_basic" | "prior_net_salary";
   label: string;
   amount: number;
 }

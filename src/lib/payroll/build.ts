@@ -82,6 +82,8 @@ export function buildPayslip(args: {
    * taken in full on the 2nd cutoff from the whole month (nothing on the 1st cutoff).
    */
   prior?: Map<string, { netSalary: number; taxable: number }>;
+  /** prior holds the previous month's totals: deduct last month's contributions on this 1st cutoff. */
+  priorIsPreviousMonth?: boolean;
   /** Late fines by minutes late (Settings); the standard tiers when left out. */
   lateTiers?: LateTier[];
   /** Extra earnings added by the system, e.g. 13th month pay. */
@@ -111,6 +113,7 @@ export function buildPayslip(args: {
         undertimeMinutes: fromTimes?.undertimeMinutes ?? a.undertime_minutes,
         overtimeHours: fromTimes?.overtimeHours ?? Number(a.overtime_hours),
         nightDiffHours: fromTimes?.nightDiffHours ?? Number(a.night_diff_hours),
+        dayFraction: fromTimes?.dayFraction,
       };
     });
 
@@ -143,8 +146,22 @@ export function buildPayslip(args: {
   const savingsRelease = (e.status === "terminated" || e.status === "separated") && e.separation_date
     && e.separation_date >= run.period_start && e.separation_date <= run.period_end && Number(e.savings ?? 0) > 0
     ? [{ label: "Savings (final release)", amount: Number(e.savings), savingsRelease: true }] : [];
-  const nonTaxableAllowanceItems = [...(args.extra?.nonTaxable ?? []), ...items("nontaxable_allowance"), ...savingsRelease];
-  const deductionItems = [...recurring, ...items("deduction")];
+  const isFinalSlip = (e.status === "terminated" || e.status === "separated") && !!e.separation_date
+    && e.separation_date >= run.period_start && e.separation_date <= run.period_end;
+  // Daily allowance: paid per day worked (a half day earns half).
+  const daysWorked = attendance
+    .filter((a) => a.status === "present" && !notEmployedOn(e, a.date))
+    .reduce((t, a) => t + (a.dayFraction ?? 1), 0);
+  const allowanceRate = Number(e.daily_allowance ?? 0);
+  const dailyAllowance = allowanceRate > 0 && daysWorked > 0
+    ? [{ label: `Daily allowance (${daysWorked} day${daysWorked === 1 ? "" : "s"} × ₱${allowanceRate.toLocaleString("en-PH")})`, amount: Math.round(daysWorked * allowanceRate * 100) / 100 }]
+    : [];
+  const nonTaxableAllowanceItems = [...(args.extra?.nonTaxable ?? []), ...dailyAllowance, ...items("nontaxable_allowance"), ...savingsRelease];
+  // Savings per payday: not on the final payslip (the savings are paid out then).
+  const perPayday = Number(e.savings_per_payday ?? 0);
+  const savingsDeposit = perPayday > 0 && !isFinalSlip && daysWorked > 0
+    ? [{ label: "Savings", amount: perPayday, savingsDeposit: true }] : [];
+  const deductionItems = [...recurring, ...items("deduction"), ...savingsDeposit];
 
   const result = computePayslip({
     employee: {
@@ -174,8 +191,8 @@ export function buildPayslip(args: {
           priorNetSalary: args.prior.get(e.id)?.netSalary ?? 0,
           priorTaxable: args.prior.get(e.id)?.taxable ?? 0,
           // Last payslip of someone leaving: take the month's contributions and tax now.
-          final: (e.status === "terminated" || e.status === "separated") && !!e.separation_date
-            && e.separation_date >= run.period_start && e.separation_date <= run.period_end,
+          final: isFinalSlip,
+          previousMonth: args.priorIsPreviousMonth,
         }
       : undefined,
     overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
@@ -183,6 +200,17 @@ export function buildPayslip(args: {
 
   return {
     snapshot: snapshot(e),
-    details: { ...result, taxableAllowanceItems, nonTaxableAllowanceItems, deductionItems },
+    details: {
+      ...result,
+      ...(args.prior && args.priorIsPreviousMonth ? { contributionsOn: "15th" as const } : {}),
+      ...(args.prior && args.priorIsPreviousMonth && Number(run.cutoff) === 1 ? { contributionsFor: previousMonth(run.period_start) } : {}),
+      taxableAllowanceItems, nonTaxableAllowanceItems, deductionItems,
+    },
   };
+}
+
+/** YYYY-MM of the month before the given date. */
+function previousMonth(date: string) {
+  const [y, m] = date.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }

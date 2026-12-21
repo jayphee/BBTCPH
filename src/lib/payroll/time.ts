@@ -12,6 +12,13 @@ export interface DayHours {
   lateMinutes: number;
   undertimeMinutes: number;
   nightDiffHours: number;
+  /**
+   * Share of the day that counts as worked: 1, 0.5 (half day) or 0 (too short to count).
+   * Afternoon half: time in at 11:00 AM or later. Morning half: time out before 1:00 PM.
+   * (For shifts that don't span 11 AM to 1 PM: 1.5 hours before / 30 minutes after the middle of the shift.)
+   * Under 2 hours between time in and time out: not counted.
+   */
+  dayFraction: number;
 }
 
 export function toMinutes(t: string): number {
@@ -47,12 +54,19 @@ export function hoursFromTimes(timeIn: string, timeOut: string, s: Schedule): Da
   // Night differential: 10 PM to 6 AM.
   const night = overlap(start, tout, 1320, 1800) + overlap(start, tout, 0, 360) + overlap(start, tout, 2760, 3240);
 
+  // Half days split at the lunch break: 11 AM to 1 PM when the shift spans it, else around the middle of the shift.
+  const lunch = shiftStart <= 660 && shiftEnd >= 780 ? { from: 660, to: 780 } : { from: (shiftStart + shiftEnd) / 2 - 90, to: (shiftStart + shiftEnd) / 2 + 30 };
+  const dayFraction = tout - tin < 120 ? 0 : tin >= lunch.from || tout < lunch.to ? 0.5 : 1;
+  const afternoonHalf = dayFraction === 0.5 && tin >= lunch.from;
+
   return {
     hoursWorked: round(regular / 60),
-    overtimeHours: round(ot / 60),
-    lateMinutes: Math.max(0, tin - shiftStart),
-    undertimeMinutes: tout < shiftEnd ? shiftEnd - tout : 0,
+    overtimeHours: dayFraction === 1 ? round(ot / 60) : 0,
+    // Coming in for the afternoon only is a half day, not lateness.
+    lateMinutes: dayFraction === 0 || afternoonHalf ? 0 : Math.max(0, tin - shiftStart),
+    undertimeMinutes: dayFraction < 1 ? 0 : tout < shiftEnd ? shiftEnd - tout : 0,
     nightDiffHours: round(Math.min(night, worked + breakMin) / 60),
+    dayFraction,
   };
 }
 

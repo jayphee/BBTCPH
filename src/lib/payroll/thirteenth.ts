@@ -35,7 +35,7 @@ export function thirteenthMonth(basicEarnedThisYear: number, deductions = 0): Pa
   const z = { employee: 0, employer: 0 };
   return {
     rates: { monthly: 0, daily: 0, hourly: 0 },
-    payBasis: "monthly", regularHours: 0, paidNotWorked: 0,
+    payBasis: "monthly", regularHours: 0, paidNotWorked: 0, contributionNet: 0,
     basicPay: 0, notEmployedDays: 0, notEmployedDeduction: 0, absenceDays: 0, absenceDeduction: 0,
     lateUndertimeMinutes: 0, lateUndertimeDeduction: 0, basicEarned: 0, holidayRestDayPremium: 0,
     overtimeHours: 0, overtimePay: 0, nightDiffHours: 0, nightDiffPay: 0,

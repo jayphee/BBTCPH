@@ -102,6 +102,22 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             <Num name="pagibig_max_salary" label="Maximum fund salary" value={r.pagibigMaxSalary} std={d.pagibigMaxSalary} disabled={ro} />
           </div>
         </section>
+        <section className="card space-y-3">
+          <h2 className="h2">When contributions and tax are deducted</h2>
+          <div className="max-w-xl">
+            <label className="label" htmlFor="contribution_schedule">SSS, PhilHealth, Pag-IBIG and withholding tax</label>
+            <select className="input" id="contribution_schedule" name="contribution_schedule"
+              defaultValue={settings?.contribution_schedule ?? "same_month_30th"} disabled={ro}>
+              <option value="same_month_30th">On the 30th, for the same month (1st + 2nd cutoff)</option>
+              <option value="prev_month_15th">On the 15th, for the previous month (last month&apos;s 15th + 30th)</option>
+            </select>
+            {ro ? <LockNote /> : (
+              <p className="mt-0.5 text-xs text-slate-400">
+                Based on the month&apos;s net salary (after absences, lates and undertime; holiday pay not included).
+              </p>
+            )}
+          </div>
+        </section>
         <section className="card grid gap-3 sm:grid-cols-4">
           <h2 className="h2 sm:col-span-4">Day rate, overtime, late and undertime</h2>
           <div>

@@ -15,6 +15,7 @@ const KIND_LABEL = {
   nontaxable_allowance: "Non-taxable allowance",
   deduction: "Deduction",
   prior_basic: "Basic salary earned before this system",
+  prior_net_salary: "Net salary for contributions, from payroll before this system",
 };
 
 export default async function RunPage({ params, searchParams }: PageProps<"/payroll/[id]">) {
@@ -40,7 +41,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
   const missingList = !is13th && (draft || run.status === "submitted") ? await missingPunches(supabase, run.period_start, run.period_end) : [];
   const has13th = !is13th && slips.some((s) => s.details.nonTaxableAllowanceItems?.some((i) => i.label.startsWith("13th month")));
   const kinds = (is13th ? ["prior_basic", "deduction"]
-    : ["taxable_allowance", "nontaxable_allowance", "deduction", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
+    : ["taxable_allowance", "nontaxable_allowance", "deduction", "prior_net_salary", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
 
   const finals = slips.filter((s) => s.final_pay);
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));

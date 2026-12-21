@@ -17,6 +17,8 @@ export interface AttendanceDay {
   undertimeMinutes?: number;
   overtimeHours?: number;
   nightDiffHours?: number;
+  /** 1 = whole day, 0.5 = half day (paid half the day rate), 0 = not counted. Defaults to 1. */
+  dayFraction?: number;
 }
 
 export interface EmployeePayInfo {
@@ -50,6 +52,8 @@ export interface PayItem {
   amount: number;
   /** Whole savings paid out on the final payslip of a terminated or separated employee. */
   savingsRelease?: boolean;
+  /** Savings deducted on this payslip; added to the employee's savings when the payroll is approved. */
+  savingsDeposit?: boolean;
 }
 
 export interface PayslipInput {
@@ -86,7 +90,16 @@ export interface PayslipInput {
    * (priorTaxable plus this cutoff's) less the month's contributions, using the monthly table.
    * Nothing is deducted on the 1st cutoff. When left out, the monthly amounts are split across both paydays.
    */
-  monthlyContributions?: { priorNetSalary: number; priorTaxable?: number; final?: boolean };
+  monthlyContributions?: {
+    priorNetSalary: number;
+    priorTaxable?: number;
+    final?: boolean;
+    /**
+     * Deduct the previous month's contributions on the 1st cutoff (priorNetSalary / priorTaxable are that month's
+     * totals) instead of this month's on the 2nd cutoff.
+     */
+    previousMonth?: boolean;
+  };
 }
 
 export interface LateTier {
@@ -119,6 +132,7 @@ export interface PayslipResult {
   regularHours: number;
   /** Pay for unworked regular holidays and paid leave, included in basicPay (hourly-paid only). */
   paidNotWorked: number;
+  contributionNet: number;
   basicPay: number;
   notEmployedDays: number;
   notEmployedDeduction: number;
@@ -134,6 +148,10 @@ export interface PayslipResult {
   undertimeDeduction?: number;
   /** Whole-month contributions: the month's basic pay they were based on (2nd cutoff), 0 on the 1st cutoff. */
   contributionBase?: number;
+  /** Month the contributions on this payslip are for (YYYY-MM), when it is not the payslip's own month. */
+  contributionsFor?: string;
+  /** Which payday carries the month's contributions (shown when this payslip has none). */
+  contributionsOn?: "15th" | "30th";
   /** Pay subject to withholding tax before contributions (whole-month mode adds the 1st cutoff's). */
   taxablePay?: number;
   /** Basic pay actually earned (after absences, late and proration). Used for 13th month pay. */
@@ -218,6 +236,18 @@ export function computePayslip(input: PayslipInput): PayslipResult {
         continue;
       }
       let hours = Math.min(8, day.hoursWorked ?? 8);
+      const fraction = day.dayFraction ?? 1;
+      if (tiers && fraction < 1) {
+        // Half day: half the day rate, no undertime. Morning halves can still be late.
+        if (fraction <= 0) continue;
+        const late = day.lateMinutes ?? 0;
+        const tier = late > 0 ? tiers.find((t) => late >= t.from && late <= t.to) : undefined;
+        if (tier && tier.amount > 0) { lateCount += 1; lateFines += tier.amount; }
+        regularHours += 4;
+        hourlyBasic += 4 * hourly;
+        premium += (mult.work - 1) * hourly * 4;
+        continue;
+      }
       if (tiers) {
         // Day rate: the full day is paid; lateness within the tiers is a flat fine instead of lost hours.
         const late = day.lateMinutes ?? 0;
@@ -309,10 +339,15 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   // Hourly-paid: the monthly basis is this period's basic pay times two (two paydays a month).
   const employedShare = basicPay > 0 ? (basicPay - notEmployedDeduction) / basicPay : 1;
   const mc = input.monthlyContributions;
-  // Whole-month mode skips the 1st cutoff, except for a final payslip: there is no 2nd-cutoff payslip that month.
-  const skipNow = cutoff === 1 && !mc?.final;
+  // Net salary used for contributions: excludes pay for holidays not worked (it is not "salary earned").
+  const contributionNet = round2(Math.max(0, basicEarned - (isHourly ? paidNotWorked : 0)));
+  // Previous-month mode: the 1st cutoff carries last month's contributions (from priorNetSalary only).
+  const prevNow = !!mc?.previousMonth && cutoff === 1;
+  // Whole-month mode deducts on one payday a month; a final payslip always takes what is due,
+  // because there is no later payslip that month.
+  const skipNow = mc?.previousMonth ? cutoff === 2 && !mc.final : cutoff === 1 && !mc?.final;
   const base = mc
-    ? round2(mc.priorNetSalary + basicEarned)
+    ? round2(mc.priorNetSalary + (prevNow ? 0 : contributionNet))
     : isHourly ? round2(basicPay * 2) : round2(monthly * employedShare);
   const none = mc ? skipNow || base <= 0 : isHourly ? basicPay <= 0 : employedShare <= 0;
   const rates = input.rates ?? DEFAULT_RATES;
@@ -335,7 +370,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
   let withholdingTax: number;
   if (mc) {
     // Whole-month mode: tax on the 2nd cutoff only, on both cutoffs' taxable pay, monthly table.
-    taxableIncome = skipNow ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
+    taxableIncome = skipNow ? 0 : Math.max(0, round2((mc.priorTaxable ?? 0) + (prevNow ? 0 : taxablePay) - (emp.minimumWageEarner ? 0 : employeeContributions)));
     withholdingTax = emp.taxExempt || skipNow ? 0 : withholdingTaxMonthly(taxableIncome);
   } else {
     taxableIncome = Math.max(0, round2(taxablePay - (emp.minimumWageEarner ? 0 : employeeContributions)));
@@ -349,6 +384,7 @@ export function computePayslip(input: PayslipInput): PayslipResult {
     payBasis: isHourly ? "hourly" : "monthly",
     regularHours,
     paidNotWorked: round2(paidNotWorked),
+    contributionNet,
     basicPay,
     notEmployedDays,
     notEmployedDeduction,

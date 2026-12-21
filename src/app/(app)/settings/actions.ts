@@ -21,6 +21,8 @@ export async function saveRates(formData: FormData) {
   const cutoff = Number(formData.get("thirteenth_month_cutoff"));
   if (month >= 1 && month <= 12) row.thirteenth_month_month = month;
   if (cutoff === 1 || cutoff === 2) row.thirteenth_month_cutoff = cutoff;
+  const schedule = String(formData.get("contribution_schedule") ?? "");
+  if (schedule === "same_month_30th" || schedule === "prev_month_15th") row.contribution_schedule = schedule;
   const ot = Number(formData.get("ot_rate_per_hour"));
   if (Number.isFinite(ot) && ot >= 0) row.ot_rate_per_hour = ot;
   const minWage = Number(formData.get("minimum_wage"));
