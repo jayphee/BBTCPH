@@ -84,13 +84,28 @@ export default async function UploadPage({ searchParams }: PageProps<"/attendanc
 
 function Notes({ notes }: { notes: Upload["notes"] }) {
   const check = notes.filter((n) => n.kind === "check");
-  if (!check.length) return null;
+  const absent = notes.filter((n) => n.kind === "absent");
+  if (!check.length && !absent.length) return null;
   return (
-    <div className="text-sm">
-      <div className="font-medium text-amber-800">Check these days (missing time in or out):</div>
-      <ul className="mt-1 space-y-0.5">
-        {check.map((n, i) => <li key={i}>{formatDate(n.date)} · {n.name} · {n.text}</li>)}
-      </ul>
+    <div className="space-y-2 text-sm">
+      {check.length > 0 && (
+        <div>
+          <div className="font-medium text-amber-800">Check these days (missing time in or out):</div>
+          <ul className="mt-1 space-y-0.5">
+            {check.map((n, i) => <li key={i}>{formatDate(n.date)} · {n.name} · {n.text}</li>)}
+          </ul>
+        </div>
+      )}
+      {absent.length > 0 && (
+        <details>
+          <summary className="cursor-pointer font-medium text-slate-700">
+            Marked absent: {absent.length} working day(s) with no time in or out
+          </summary>
+          <ul className="mt-1 space-y-0.5">
+            {absent.map((n, i) => <li key={i}>{formatDate(n.date)} · {n.name}</li>)}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
