@@ -7,7 +7,8 @@ import MissingPunchList from "@/components/MissingPunchList";
 import LockNote from "@/components/LockNote";
 import { formatDate, runTitle, todayPH } from "@/lib/format";
 import type { PayrollRun } from "@/lib/types";
-import { approveAllOvertime, createRun, reopenOvertime, reviewOvertime } from "./actions";
+import { approveAllOvertime, createRun, rejectAllOvertime, reopenOvertime, reviewOvertime } from "./actions";
+import ConfirmAction from "@/components/ConfirmAction";
 import StatusBadge from "@/components/StatusBadge";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -83,8 +84,20 @@ export default async function PayrollPage({ searchParams }: PageProps<"/payroll"
               (change in <Link className="link" href="/settings">Settings</Link>) or the total OT pay the super admin sets for an entry.
             </p>
           </div>
-          {isSuper && pendingOt.length > 1 && (
-            <form action={approveAllOvertime}><button className="btn-secondary" data-sound="approve">Approve all at standard rate</button></form>
+          {isSuper && pendingOt.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {pendingOt.length > 1 && (
+                <form action={approveAllOvertime}><button className="btn-secondary" data-sound="approve">Approve all at standard rate</button></form>
+              )}
+              <ConfirmAction
+                action={rejectAllOvertime}
+                label="Reject all"
+                className="btn-secondary text-red-700"
+                title={`Reject all ${pendingOt.length} pending overtime ${pendingOt.length === 1 ? "entry" : "entries"}?`}
+                warning={<>None of this overtime will be paid. You can still send any entry back to pending later with <b>Undo</b> in the reviewed list.</>}
+                confirmLabel="Reject all"
+              />
+            </div>
           )}
         </div>
         {!isSuper && <LockNote text="Only a super admin can approve overtime. You can see what's waiting." />}

@@ -485,6 +485,16 @@ export async function approveAllOvertime() {
   redirect(`/payroll?${error ? `error=${encodeURIComponent(error.message)}` : "notice=All pending overtime approved."}#overtime`);
 }
 
+/** Super admin: reject every pending overtime entry (each can be sent back to pending later). */
+export async function rejectAllOvertime() {
+  const { supabase, email } = await requireSuperAdmin();
+  const { error } = await supabase.from("overtime_requests")
+    .update({ status: "rejected", amount: null, rate_per_hour: null, reviewed_by: email, reviewed_at: new Date().toISOString() })
+    .eq("status", "pending");
+  revalidatePath("/payroll");
+  redirect(`/payroll?${error ? `error=${encodeURIComponent(error.message)}` : "notice=All pending overtime rejected."}#overtime`);
+}
+
 /** Super admin: send a reviewed overtime entry back to pending. */
 export async function reopenOvertime(id: string) {
   const { supabase } = await requireSuperAdmin();
