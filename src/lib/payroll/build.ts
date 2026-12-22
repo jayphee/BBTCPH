@@ -1,6 +1,7 @@
 import type {
   Adjustment,
   AttendanceRow,
+  DepartmentShare,
   Deduction,
   Employee,
   EmployeeSnapshot,
@@ -8,10 +9,11 @@ import type {
   PayrollRun,
   PayslipDetails,
 } from "../types";
-import { computePayslip, DEFAULT_LATE_TIERS, type AttendanceDay, type LateTier } from "./compute";
+import { computePayslip, DEFAULT_LATE_TIERS, type AttendanceDay, type LateTier, type PayItem } from "./compute";
 import { round2 } from "./money";
 import { datesBetween, weekday } from "./period";
 import { hoursFromTimes } from "./time";
+import { dayDepartment, departmentOrder } from "../departments";
 import type { StatutoryRates } from "./rates";
 
 export function employeeName(e: Pick<Employee, "last_name" | "first_name" | "middle_name">) {
@@ -74,7 +76,7 @@ export function buildPayslip(args: {
   adjustments: Adjustment[];
   rates?: StatutoryRates;
   /** Approved overtime for this period (all employees); only these hours are paid. */
-  overtime?: { employee_id: string; hours: number; amount: number }[];
+  overtime?: { employee_id: string; hours: number; amount: number; date?: string }[];
   /** Regional daily minimum wage; employees at or below it are minimum wage earners for tax. */
   minimumWage?: number;
   /**
@@ -92,7 +94,7 @@ export function buildPayslip(args: {
   const { employee: e, run } = args;
   const holidayByDate = new Map(args.holidays.map((h) => [h.date, h.type]));
 
-  const attendance: AttendanceDay[] = args.attendance
+  const attendance: (AttendanceDay & { department?: string })[] = args.attendance
     .filter((a) => a.employee_id === e.id && a.date >= run.period_start && a.date <= run.period_end)
     .map((a) => {
       const fromTimes =
@@ -114,6 +116,7 @@ export function buildPayslip(args: {
         overtimeHours: fromTimes?.overtimeHours ?? Number(a.overtime_hours),
         nightDiffHours: fromTimes?.nightDiffHours ?? Number(a.night_diff_hours),
         dayFraction: fromTimes?.dayFraction,
+        department: dayDepartment(a, e),
       };
     });
 
@@ -198,13 +201,21 @@ export function buildPayslip(args: {
     overtime: args.overtime ? args.overtime.filter((o) => o.employee_id === e.id).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
   });
 
+  const departments = departmentBreakdown({
+    e, run, args, attendance, result,
+    dailyAllowanceRate: allowanceRate,
+    taxableItems: taxableAllowanceItems,
+    nonTaxableItems: nonTaxableAllowanceItems.filter((i) => !dailyAllowance.includes(i)),
+    deductionItems,
+  });
+
   return {
     snapshot: snapshot(e),
     details: {
       ...result,
       ...(args.prior && args.priorIsPreviousMonth ? { contributionsOn: "15th" as const } : {}),
       ...(args.prior && args.priorIsPreviousMonth && Number(run.cutoff) === 1 ? { contributionsFor: previousMonth(run.period_start) } : {}),
-      taxableAllowanceItems, nonTaxableAllowanceItems, deductionItems,
+      taxableAllowanceItems, nonTaxableAllowanceItems, deductionItems, departments,
     },
   };
 }
@@ -213,4 +224,117 @@ export function buildPayslip(args: {
 function previousMonth(date: string) {
   const [y, m] = date.split("-").map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+
+/**
+ * Splits a payslip by department. Pay for each day goes to the department worked that day (computed the same way
+ * as the whole payslip); everything per person (other allowances, SSS, PhilHealth, Pag-IBIG, tax, loans, savings)
+ * is split by each department's share of earnings, so nothing is counted twice. The main department takes
+ * whatever can't be tied to a day (e.g. holidays not worked) and the rounding remainder.
+ */
+function departmentBreakdown(p: {
+  e: Employee;
+  run: Pick<PayrollRun, "period_start" | "period_end" | "cutoff">;
+  args: Parameters<typeof buildPayslip>[0];
+  attendance: (AttendanceDay & { department?: string })[];
+  result: ReturnType<typeof computePayslip>;
+  dailyAllowanceRate: number;
+  taxableItems: PayItem[];
+  /** Non-taxable items other than the daily allowance (which follows the days worked in each department). */
+  nonTaxableItems: PayItem[];
+  deductionItems: (PayItem & { deductionId?: string })[];
+}): DepartmentShare[] {
+  const { e, run, args, attendance, result: r } = p;
+  const main = e.department || "No department";
+  const worked = (a: AttendanceDay & { department?: string }) => a.status === "present" && !notEmployedOn(e, a.date);
+  const dayCount = (days: AttendanceDay[]) => days.filter(worked).reduce((t, a) => t + (a.dayFraction ?? 1), 0);
+  const used = [...new Set(attendance.filter(worked).map((a) => a.department ?? main))];
+  const others = used.filter((d) => d !== main).sort(departmentOrder);
+
+  type Day = Pick<DepartmentShare, "days" | "regularHours" | "basicPay" | "paidNotWorked" | "notEmployedDeduction" | "absenceDeduction"
+    | "lateUndertimeDeduction" | "holidayRestDayPremium" | "overtimePay" | "nightDiffPay" | "absenceDays" | "notEmployedDays" | "lateCount"
+    | "undertimeHours"> & { lateFines: number; undertimeDeduction: number; daily: number };
+  const KEYS = ["days", "regularHours", "basicPay", "paidNotWorked", "notEmployedDeduction", "absenceDeduction", "lateUndertimeDeduction",
+    "lateFines", "undertimeDeduction", "holidayRestDayPremium", "overtimePay", "nightDiffPay", "daily", "absenceDays", "notEmployedDays",
+    "lateCount", "undertimeHours"] as const;
+  const totalDays = dayCount(attendance);
+  const whole: Day = {
+    days: totalDays, regularHours: r.regularHours, basicPay: r.basicPay, paidNotWorked: r.paidNotWorked,
+    notEmployedDeduction: r.notEmployedDeduction, absenceDeduction: r.absenceDeduction, lateUndertimeDeduction: r.lateUndertimeDeduction,
+    lateFines: r.lateFines ?? 0, undertimeDeduction: r.undertimeDeduction ?? 0, holidayRestDayPremium: r.holidayRestDayPremium,
+    overtimePay: r.overtimePay, nightDiffPay: r.nightDiffPay, daily: round2(totalDays * p.dailyAllowanceRate),
+    absenceDays: r.absenceDays, notEmployedDays: r.notEmployedDays, lateCount: r.lateCount ?? 0, undertimeHours: r.undertimeHours ?? 0,
+  };
+  const deptOfDate = new Map(attendance.map((a) => [a.date, a.department ?? main]));
+  const otAll = (args.overtime ?? []).filter((o) => o.employee_id === e.id);
+  // Day-based pay of each other department, computed on its days only.
+  const parts: Day[] = others.map((d) => {
+    const days = attendance.filter((a) => (a.department ?? main) === d && !notEmployedOn(e, a.date));
+    const x = computePayslip({
+      employee: { payBasis: "hourly", hourlyRate: dayRate(e) / 8, monthlyRate: 0, daysPerYear: e.days_per_year, taxExempt: true, noSss: true, noPhilhealth: true, noPagibig: true },
+      cutoff: run.cutoff,
+      attendance: days,
+      rates: args.rates,
+      lateTiers: args.lateTiers ?? DEFAULT_LATE_TIERS,
+      overtime: args.overtime ? otAll.filter((o) => (o.date ? deptOfDate.get(o.date) ?? main : main) === d).map((o) => ({ hours: o.hours, amount: o.amount })) : undefined,
+    });
+    const n = dayCount(days);
+    return {
+      days: n, regularHours: x.regularHours, basicPay: x.basicPay, paidNotWorked: x.paidNotWorked, notEmployedDeduction: 0,
+      absenceDeduction: x.absenceDeduction, lateUndertimeDeduction: x.lateUndertimeDeduction, lateFines: x.lateFines ?? 0,
+      undertimeDeduction: x.undertimeDeduction ?? 0, holidayRestDayPremium: x.holidayRestDayPremium, overtimePay: x.overtimePay,
+      nightDiffPay: x.nightDiffPay, daily: round2(n * p.dailyAllowanceRate),
+      absenceDays: x.absenceDays, notEmployedDays: 0, lateCount: x.lateCount ?? 0, undertimeHours: x.undertimeHours ?? 0,
+    };
+  });
+  const mainPart = Object.fromEntries(KEYS.map((k) => [k, round2(whole[k] - parts.reduce((t, x) => t + x[k], 0))])) as Day;
+  const names = [...others, main];
+  const all = [...parts, mainPart];
+
+  const split = (amount: number, w: number[]) => {
+    const tot = w.reduce((t, x) => t + x, 0);
+    const out = w.map((x, i) => (i === w.length - 1 ? 0 : tot > 0 ? round2((amount * x) / tot) : 0));
+    out[out.length - 1] = round2(amount - out.reduce((t, x) => t + x, 0));
+    return out;
+  };
+  // Other allowances follow each department's share of day-based earnings, line by line.
+  const dayEarnings = all.map((x) => Math.max(0, x.basicPay - x.notEmployedDeduction - x.absenceDeduction - x.lateUndertimeDeduction
+    + x.holidayRestDayPremium + x.overtimePay + x.nightDiffPay));
+  const splitItems = <T extends PayItem>(items: T[], w: number[]) => {
+    const per = items.map((it) => split(it.amount, w));
+    return all.map((_, i) => items.map((it, k) => ({ ...it, amount: per[k][i] })).filter((it) => it.amount !== 0));
+  };
+  const itemSum = (items: PayItem[]) => round2(items.reduce((t, x) => t + x.amount, 0));
+  const taxItems = splitItems(p.taxableItems, dayEarnings);
+  const nonTaxItems = splitItems(p.nonTaxableItems, dayEarnings).map((items, i) => [
+    ...(all[i].daily > 0 ? [{ label: `Daily allowance (${all[i].days} day${all[i].days === 1 ? "" : "s"} × ₱${p.dailyAllowanceRate.toLocaleString("en-PH")})`, amount: all[i].daily }] : []),
+    ...items,
+  ]);
+  const taxAllow = taxItems.map(itemSum);
+  const nonTaxAllow = nonTaxItems.map(itemSum);
+  const gross = all.map((x, i) => round2(x.basicPay - x.notEmployedDeduction - x.absenceDeduction - x.lateUndertimeDeduction
+    + x.holidayRestDayPremium + x.overtimePay + x.nightDiffPay + taxAllow[i] + nonTaxAllow[i]));
+  gross[gross.length - 1] = round2(r.grossPay - gross.slice(0, -1).reduce((t, x) => t + x, 0));
+  const w = gross.map((g) => Math.max(0, g));
+  const sssEe = split(r.sss.employee, w), sssEr = split(r.sss.employer, w), ec = split(r.sss.ec, w);
+  const phEe = split(r.philhealth.employee, w), phEr = split(r.philhealth.employer, w);
+  const piEe = split(r.pagibig.employee, w), piEr = split(r.pagibig.employer, w);
+  const tax = split(r.withholdingTax, w);
+  const dedItems = splitItems(p.deductionItems, w);
+  const other = dedItems.map(itemSum);
+  return all.map((x, i): DepartmentShare => ({
+    department: names[i], days: x.days, regularHours: x.regularHours, absenceDays: x.absenceDays, notEmployedDays: x.notEmployedDays,
+    lateCount: x.lateCount, undertimeHours: x.undertimeHours,
+    totalDeductions: round2(sssEe[i] + phEe[i] + piEe[i] + tax[i] + other[i]), basicPay: x.basicPay, paidNotWorked: x.paidNotWorked,
+    notEmployedDeduction: x.notEmployedDeduction, absenceDeduction: x.absenceDeduction, lateUndertimeDeduction: x.lateUndertimeDeduction,
+    lateFines: x.lateFines, undertimeDeduction: x.undertimeDeduction, holidayRestDayPremium: x.holidayRestDayPremium,
+    overtimePay: x.overtimePay, nightDiffPay: x.nightDiffPay, taxableAllowances: taxAllow[i], nonTaxableAllowances: nonTaxAllow[i],
+    grossPay: gross[i],
+    sss: { employee: sssEe[i], employer: sssEr[i], ec: ec[i], msc: r.sss.msc },
+    philhealth: { employee: phEe[i], employer: phEr[i] }, pagibig: { employee: piEe[i], employer: piEr[i] },
+    withholdingTax: tax[i], otherDeductions: other[i],
+    netPay: round2(gross[i] - sssEe[i] - phEe[i] - piEe[i] - tax[i] - other[i]),
+    taxableAllowanceItems: taxItems[i], nonTaxableAllowanceItems: nonTaxItems[i], deductionItems: dedItems[i],
+  })).sort((a, b) => departmentOrder(a.department, b.department));
 }

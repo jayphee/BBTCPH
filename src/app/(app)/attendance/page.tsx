@@ -1,13 +1,14 @@
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, todayPH, WEEKDAYS } from "@/lib/format";
 import { datesBetween, employeeName, hoursFromTimes, notEmployedOn, payPeriod, weekday } from "@/lib/payroll";
-import { missingPunches } from "@/lib/missingPunches";
+import { missingLabel, missingPunches } from "@/lib/missingPunches";
 import Link from "next/link";
 import { LEAVE_TYPES } from "@/lib/leave";
 import type { AttendanceRow, Employee, Holiday } from "@/lib/types";
 import { saveAttendance } from "./actions";
 import FillSchedule from "./FillSchedule";
 import HighlightMissing from "./HighlightMissing";
+import { employeeDepartments } from "@/lib/departments";
 
 const STATUS = [
   ["present", "Present"],
@@ -83,15 +84,15 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
         {missing.length > 0 && (
           <div>
             <p className="text-sm font-medium text-red-800">
-              Missing time in or time out ({missing.length}). <span className="font-normal">Payroll can&apos;t be generated for these periods until they&apos;re fixed.</span>
+              Missing time in or time out, or department to choose ({missing.length}). <span className="font-normal">Payroll can&apos;t be generated for these periods until they&apos;re fixed.</span>
             </p>
             <ul className="mt-1 divide-y divide-slate-100 text-sm">
               {missing.map((m) => (
-                <li key={`${m.employee_id}|${m.date}`} className={`flex flex-wrap items-center gap-2 py-1.5 ${m.date === date ? "bg-amber-50" : ""}`}>
+                <li key={`${m.employee_id}|${m.date}|${m.missing}`} className={`flex flex-wrap items-center gap-2 py-1.5 ${m.date === date ? "bg-amber-50" : ""}`}>
                   <span className="w-28 font-medium">{formatDate(m.date)}</span>
                   <span className="min-w-40">{m.name}</span>
-                  <span className="badge bg-red-100 text-red-800">No {m.missing}</span>
-                  <Link className="link ml-auto" href={`/attendance?date=${m.date}#day`}>{m.date === date ? "Fix below" : "Fix"}</Link>
+                  <span className="badge bg-red-100 text-red-800">{missingLabel(m)}</span>
+                  <a className="link ml-auto" href={`/attendance?date=${m.date}#day`}>{m.date === date ? "Fix below" : "Fix"}</a>
                 </li>
               ))}
             </ul>
@@ -144,14 +145,14 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
           <button className="btn" type="submit">Save attendance for {formatDate(date)}</button>
           <HighlightMissing formId="day" />
           <span className="self-center text-xs text-slate-500">
-            <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-100 align-middle ring-1 ring-red-300" />Missing time in or out
+            <span className="mr-1 inline-block h-3 w-3 rounded-sm bg-red-100 align-middle ring-1 ring-red-300" />Missing time in/out or department
             <span className="ml-3 mr-1 inline-block h-3 w-3 rounded-sm bg-amber-100 align-middle ring-1 ring-amber-300" />Absent/leave: times will be cleared on save
           </span>
         </div>
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
-              <th>Employee</th><th>Shift</th><th>Status</th><th>Time in</th><th>Time out</th><th>Break (min)</th>
+              <th>Employee</th><th>Shift</th><th>Department</th><th>Status</th><th>Time in</th><th>Time out</th><th>Break (min)</th>
               <th className="num">Hours</th><th className="num">OT</th><th className="num">Late</th><th>Remarks</th>
             </tr>
           </thead>
@@ -177,7 +178,15 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                   </td>
                   <td className="text-xs text-slate-500">{hhmm(e.shift_start)}–{hhmm(e.shift_end)}</td>
                   <td>
-                    <select className="input" name={`${e.id}.status`} defaultValue={status}>
+                    {employeeDepartments(e).length > 1 ? (
+                      <select className="input min-w-32" name={`${e.id}.department`} defaultValue={r?.department ?? ""}>
+                        <option value="">Choose…</option>
+                        {employeeDepartments(e).map((d) => <option key={d}>{d}</option>)}
+                      </select>
+                    ) : <span className="text-xs text-slate-500">{e.department ?? "—"}</span>}
+                  </td>
+                  <td>
+                    <select className="input min-w-32" name={`${e.id}.status`} defaultValue={status}>
                       {STATUS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </td>
@@ -191,7 +200,7 @@ export default async function AttendancePage({ searchParams }: PageProps<"/atten
                 </tr>
               );
             })}
-            {!employees.length && <tr><td colSpan={10} className="text-slate-500">Add employees first.</td></tr>}
+            {!employees.length && <tr><td colSpan={11} className="text-slate-500">Add employees first.</td></tr>}
           </tbody>
         </table>
         <div className="p-3"><button className="btn" type="submit">Save attendance for {formatDate(date)}</button></div>

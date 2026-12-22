@@ -6,6 +6,7 @@ import { readXls } from "@/lib/attendance/xls";
 import { normalizeId, parseDeviceExport } from "@/lib/attendance/fingerprint";
 import { datesBetween, weekday } from "@/lib/payroll/period";
 import { notEmployedOn } from "@/lib/payroll/build";
+import { employeeDepartments } from "@/lib/departments";
 
 const back = (q: string): never => redirect(`/attendance/upload?${q}`);
 
@@ -30,7 +31,7 @@ export async function uploadFingerprint(formData: FormData) {
   const x = parsed!;
 
   const { data: emps } = await supabase.from("employees")
-    .select("id, employee_no, last_name, first_name, status, rest_day, hire_date, separation_date, rehire_date, previous_separation_date");
+    .select("id, employee_no, last_name, first_name, status, rest_day, hire_date, separation_date, rehire_date, previous_separation_date, department, departments");
   const byNo = new Map((emps ?? []).map((e) => [normalizeId(e.employee_no), e]));
   const unknown = x.employees.filter((d) => !byNo.has(normalizeId(d.userId)));
   if (unknown.length) {
@@ -41,14 +42,22 @@ export async function uploadFingerprint(formData: FormData) {
     )}`);
   }
 
-  const rows = x.records.map((r) => ({
-    employee_id: byNo.get(normalizeId(r.userId))!.id,
-    date: r.date,
-    status: "present",
-    time_in: r.timeIn,
-    time_out: r.timeOut,
-    remarks: r.note ? `Attendance upload: ${r.note}` : "Attendance upload",
-  }));
+  // Employees in more than one department: the department is left blank and an admin has to choose it
+  // for each day in Attendance (payroll waits until then).
+  const multi = (e: { department: string | null; departments: string[] | null }) => employeeDepartments(e).length > 1;
+  const rows = x.records.map((r) => {
+    const e = byNo.get(normalizeId(r.userId))!;
+    return {
+      employee_id: e.id,
+      date: r.date,
+      status: "present",
+      time_in: r.timeIn as string | null,
+      time_out: r.timeOut as string | null,
+      remarks: r.note ? `Attendance upload: ${r.note}` : "Attendance upload",
+      department: null,
+      department_reviewed: !multi(e),
+    };
+  });
   // Working days with no punch at all are marked absent. A working day = the store was open (someone punched in that
   // day), not the employee's rest day, not an observed holiday, and the employee was employed. Inactive employees skipped.
   const openDays = new Set(x.records.map((r) => r.date));
@@ -63,7 +72,10 @@ export async function uploadFingerprint(formData: FormData) {
     if (e.status !== "active" && e.status !== "terminated" && e.status !== "separated") return [];
     return workDays
       .filter((day) => weekday(day) !== e.rest_day && !notEmployedOn(e, day) && !punched.has(`${e.id}|${day}`))
-      .map((day) => ({ employee_id: e.id, date: day, status: "absent", time_in: null, time_out: null, remarks: "Attendance upload: no time in or out" }));
+      .map((day) => ({
+        employee_id: e.id, date: day, status: "absent", time_in: null, time_out: null,
+        remarks: "Attendance upload: no time in or out", department: null, department_reviewed: true,
+      }));
   });
   rows.push(...absentRows);
 

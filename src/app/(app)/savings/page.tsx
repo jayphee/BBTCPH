@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { employeeDepartments } from "@/lib/departments";
 import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, money } from "@/lib/format";
 import { employeeName, round2 } from "@/lib/payroll";
@@ -54,7 +55,7 @@ export default async function SavingsPage({ searchParams }: PageProps<"/savings"
             {employees.map((e) => (
               <tr key={e.id}>
                 <td>{employeeName(e)}{e.status !== "active" && <span className="ml-2 text-xs text-slate-500">(inactive)</span>}</td>
-                <td>{e.department ?? "—"}</td>
+                <td>{employeeDepartments(e).join(" + ") || "—"}</td>
                 <td>{e.position ?? "—"}</td>
                 <td className="num font-semibold">
                   {money(e.savings)}

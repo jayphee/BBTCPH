@@ -6,7 +6,7 @@ import { MAX_LEN } from "@/lib/fields";
 
 const TEXT = [
   "employee_no", "last_name", "first_name", "middle_name", "birth_date", "gender", "civil_status",
-  "address", "phone", "email", "position", "department", "hire_date", "status",
+  "address", "phone", "email", "position", "hire_date", "status",
   "sss_no", "philhealth_no", "pagibig_no", "tin", "bank_name", "bank_account_no",
   "emergency_contact_name", "emergency_contact_phone", "notes",
 ] as const;
@@ -27,7 +27,11 @@ export async function saveEmployee(id: string | null, formData: FormData) {
     const v = String(formData.get(k) ?? "").trim();
     row[k] = v === "" ? null : MAX_LEN[k] ? v.slice(0, MAX_LEN[k]) : v;
   }
-  if (!row.department) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent("Please choose a department.")}`);
+  // Every department the person works in (ticked). The first one is kept in `department` for older screens.
+  const depts = [...new Set(formData.getAll("departments").map(String).filter(Boolean))];
+  if (!depts.length) redirect(`/employees/${id ?? "new"}?error=${encodeURIComponent("Please tick at least one department.")}`);
+  row.departments = depts;
+  row.department = depts[0];
   for (const k of BOOL) row[k] = formData.get(k) === "on";
   // Everyone is paid by day rate (hours worked x day rate / 8).
   const { data: wage } = await supabase.from("app_settings").select("minimum_wage").maybeSingle();

@@ -8,6 +8,7 @@ import type { Adjustment, Employee, PayrollRun, Payslip } from "@/lib/types";
 import { addAdjustment, approveRun, deleteDraftRun, deletePayslip, deleteRun, markPaid, recompute, releaseFinalPay, removeAdjustment, returnRun, submitRun } from "../actions";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import MissingPunchList from "@/components/MissingPunchList";
+import { departmentSections } from "@/lib/payroll/sections";
 import { missingPunches } from "@/lib/missingPunches";
 
 const KIND_LABEL = {
@@ -44,6 +45,7 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
     : ["taxable_allowance", "nontaxable_allowance", "deduction", "prior_net_salary", ...(has13th ? ["prior_basic"] : [])]) as (keyof typeof KIND_LABEL)[];
 
   const finals = slips.filter((s) => s.final_pay);
+  const sections = departmentSections(slips);
   const total = (f: (s: Payslip) => number) => round2(slips.reduce((t, s) => t + f(s), 0));
   const T = {
     basic: total((s) => s.details.basicPay - (s.details.paidNotWorked ?? 0)),
@@ -208,21 +210,43 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
           </p>
         </div>
       ) : (<>
+      {sections.map((sec) => {
+        const st = (f: (d: Payslip["details"]) => number) => round2(sec.rows.reduce((t, r) => t + f(r.d), 0));
+        const S = {
+          basic: st((d) => d.basicPay - (d.paidNotWorked ?? 0)),
+          absent: st((d) => d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)),
+          gross: st((d) => d.grossPay), sssEe: st((d) => d.sss.employee), sssEr: st((d) => d.sss.employer + d.sss.ec),
+          phEe: st((d) => d.philhealth.employee), phEr: st((d) => d.philhealth.employer),
+          piEe: st((d) => d.pagibig.employee), piEr: st((d) => d.pagibig.employer),
+          tax: st((d) => d.withholdingTax), other: st((d) => d.otherDeductions), net: st((d) => d.netPay),
+        };
+        return (
+      <section key={sec.department} className="space-y-2">
       <div className="card overflow-x-auto p-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-3 pt-3">
+          <h2 className="h2">{sec.department} <span className="text-sm font-normal text-slate-500">· {sec.rows.length} employee{sec.rows.length === 1 ? "" : "s"}</span></h2>
+          <div className="flex gap-3 text-sm">
+            {printable && <Link className="link" href={`/print/${id}?department=${encodeURIComponent(sec.department)}`} target="_blank">Print payslips</Link>}
+            <Link className="link" href={`/print/tally/${id}?department=${encodeURIComponent(sec.department)}`} target="_blank">Print summary</Link>
+          </div>
+        </div>
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
-              <th>Employee</th><th className="num">Gross salary</th><th className="num">Absent/late</th><th className="num">Net salary</th>
+              <th>Employee</th><th className="num">Days</th><th className="num">Gross salary</th><th className="num">Absent/late</th><th className="num">Net salary</th>
               <th className="num">OT/ND/holiday</th><th className="num">Allowances</th><th className="num">Total earnings</th><th className="num">SSS</th><th className="num">PhilHealth</th>
               <th className="num">Pag-IBIG</th><th className="num">Tax</th><th className="num">Loans/other</th><th className="num">Net pay</th><th />
             </tr>
           </thead>
           <tbody>
-            {slips.map((s) => {
-              const d = s.details;
+            {sec.rows.map(({ slip: s, d, shared, days }) => {
               return (
                 <tr key={s.id}>
-                  <td>{s.employee_snapshot.name}{s.final_pay && <span className="badge ml-2 bg-amber-100 text-amber-800">Final pay</span>}</td>
+                  <td>
+                    {s.employee_snapshot.name}{s.final_pay && <span className="badge ml-2 bg-amber-100 text-amber-800">Final pay</span>}
+                    {shared && <span className="badge ml-2 bg-violet-100 text-violet-800" title="Worked in more than one department this cutoff: one payslip per department. Contributions, tax and loans are split by each department's share of earnings.">{s.details.departments!.length} departments · total net {money(s.details.netPay)}</span>}
+                  </td>
+                  <td className="num">{round2(days)}</td>
                   <td className="num">{money(round2(d.basicPay - (d.paidNotWorked ?? 0)))}</td>
                   <td className="num">{money(-(d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0)))}</td>
                   <td className="num font-medium">{money(round2(d.basicPay - (d.paidNotWorked ?? 0) - (d.absenceDeduction + d.lateUndertimeDeduction + (d.notEmployedDeduction ?? 0))))}</td>
@@ -241,31 +265,44 @@ export default async function RunPage({ params, searchParams }: PageProps<"/payr
                       {isSuper && (
                         <ConfirmDelete small action={deletePayslip.bind(null, id, s.id)} label="Delete"
                           title={`Delete ${s.employee_snapshot.name}'s payslip?`}
-                          warning={<>Net pay {money(s.net_pay)} for {runTitle(run)}.{draft ? " Recompute will create it again." : " Loan amounts deducted in it will be added back."}</>} />
+                          warning={<>Net pay {money(s.net_pay)} for {runTitle(run)}{shared ? " (all departments)" : ""}.{draft ? " Recompute will create it again." : " Loan amounts deducted in it will be added back."}</>} />
                       )}
                     </div>
                   </td>
                 </tr>
               );
             })}
-            {!slips.length && <tr><td colSpan={14} className="text-slate-500">No employees in this period.</td></tr>}
           </tbody>
           <tfoot className="font-semibold">
             <tr>
-              <td className="px-2 py-2">Total ({slips.length})</td>
-              <td className="num px-2">{money(T.basic)}</td><td className="num px-2">{money(-T.absent)}</td>
-              <td className="num px-2">{money(round2(T.basic - T.absent))}</td><td /><td />
-              <td className="num px-2">{money(T.gross)}</td><td className="num px-2">{money(T.sssEe)}</td>
-              <td className="num px-2">{money(T.phEe)}</td><td className="num px-2">{money(T.piEe)}</td>
-              <td className="num px-2">{money(T.tax)}</td><td className="num px-2">{money(T.other)}</td>
-              <td className="num px-2">{money(T.net)}</td><td />
+              <td className="px-2 py-2">{sec.department} total ({sec.rows.length})</td><td />
+              <td className="num px-2">{money(S.basic)}</td><td className="num px-2">{money(-S.absent)}</td>
+              <td className="num px-2">{money(round2(S.basic - S.absent))}</td><td /><td />
+              <td className="num px-2">{money(S.gross)}</td><td className="num px-2">{money(S.sssEe)}</td>
+              <td className="num px-2">{money(S.phEe)}</td><td className="num px-2">{money(S.piEe)}</td>
+              <td className="num px-2">{money(S.tax)}</td><td className="num px-2">{money(S.other)}</td>
+              <td className="num px-2">{money(S.net)}</td><td />
             </tr>
           </tfoot>
         </table>
+        <p className="px-3 pb-3 text-xs text-slate-500">
+          Employer share: SSS (incl. EC) {money(S.sssEr)} · PhilHealth {money(S.phEr)} · Pag-IBIG {money(S.piEr)}
+        </p>
       </div>
+      </section>
+        );
+      })}
+      {!slips.length && <div className="card text-slate-500">No employees in this period.</div>}
 
       <div className="card">
-        <h2 className="mb-2 font-semibold">Employer share for this payday</h2>
+        <h2 className="mb-2 font-semibold">All departments ({slips.length} payslip{slips.length === 1 ? "" : "s"})</h2>
+        <div className="grid gap-2 text-sm sm:grid-cols-4">
+          <div>Total earnings: <b>{money(T.gross)}</b></div>
+          <div>Deductions: <b>{money(round2(T.sssEe + T.phEe + T.piEe + T.tax + T.other))}</b></div>
+          <div>Net pay (cash needed): <b>{money(T.net)}</b></div>
+          <div>Gross salary: <b>{money(T.basic)}</b></div>
+        </div>
+        <h3 className="mb-1 mt-3 text-sm font-semibold">Employer share for this payday</h3>
         <div className="grid gap-2 text-sm sm:grid-cols-3">
           <div>SSS (incl. EC): <b>{money(T.sssEr)}</b> · total remit {money(T.sssEr + T.sssEe)}</div>
           <div>PhilHealth: <b>{money(T.phEr)}</b> · total remit {money(T.phEr + T.phEe)}</div>

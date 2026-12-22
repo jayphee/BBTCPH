@@ -145,13 +145,13 @@ async function generate(supabase: Supabase, runId: string) {
     supabase.from("deductions").select("*").eq("active", true),
     supabase.from("adjustments").select("*").eq("payroll_run_id", runId),
     supabase.from("app_settings").select("*").maybeSingle(),
-    supabase.from("overtime_requests").select("employee_id, hours, rate_per_hour, amount").eq("status", "approved")
+    supabase.from("overtime_requests").select("employee_id, date, hours, rate_per_hour, amount").eq("status", "approved")
       .gte("date", run.period_start).lte("date", run.period_end),
   ]);
   const rates = ratesFromSettings(settings.data);
   const otRate = Number(settings.data?.ot_rate_per_hour ?? 75);
   const overtime = (ot.data ?? []).map((o) => ({
-    employee_id: o.employee_id, hours: Number(o.hours),
+    employee_id: o.employee_id, date: o.date as string, hours: Number(o.hours),
     // The super admin may set the total OT pay for an entry; otherwise hours x the standard rate.
     amount: o.amount != null ? Number(o.amount) : round2(Number(o.hours) * (o.rate_per_hour == null ? otRate : Number(o.rate_per_hour))),
   }));

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { employeeDepartments } from "@/lib/departments";
 import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/supabase/server";
 import { money } from "@/lib/format";
@@ -30,7 +31,7 @@ export default async function EmployeeSavings({ params, searchParams }: PageProp
       <div>
         <Link className="link text-sm" href="/savings">← All savings</Link>
         <h1 className="h1">Savings: {employeeName(e)}</h1>
-        <p className="text-sm text-slate-600">{e.employee_no} · {e.position ?? ""} · {e.department ?? ""}</p>
+        <p className="text-sm text-slate-600">{e.employee_no} · {e.position ?? ""} · {employeeDepartments(e).join(" + ")}</p>
       </div>
       {notice && <p className="notice">{String(notice)}</p>}
       {error && <p className="error">{String(error)}</p>}

@@ -37,9 +37,9 @@ describe("buildPayslip", () => {
       holidays: [{ date: "2027-01-01", name: "New Year", type: "regular", observed: true }],
       attendance: [
         // Jan 1 2027 is a Friday (regular holiday), Jan 3 is a Sunday (rest day)
-        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
-        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
-        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null },
+        { employee_id: "e1", date: "2027-01-01", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null, department: null, department_reviewed: true },
+        { employee_id: "e1", date: "2027-01-03", status: "present", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null, department: null, department_reviewed: true },
+        { employee_id: "other", date: "2027-01-04", status: "absent", hours_worked: 8, late_minutes: 0, undertime_minutes: 0, overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null, department: null, department_reviewed: true },
       ],
       deductions: [ded({}), ded({ id: "d2", start_date: "2027-02-01" })],
       adjustments: [],
@@ -57,7 +57,7 @@ describe("mid-period hire", () => {
   it("pays only days worked from the hire date", () => {
     const row = (date: string) => ({
       employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null,
+      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: null, time_out: null, break_minutes: null, department: null, department_reviewed: true,
     });
     const { details } = buildPayslip({
       employee: { ...emp, hire_date: "2027-01-11" },
@@ -71,7 +71,7 @@ describe("mid-period hire", () => {
 describe("overtime approval and minimum wage earners", () => {
   const row = (date: string, time_in: string, time_out: string) => ({
     employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null, department: null, department_reviewed: true,
   });
   const base = {
     run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 as const },
@@ -99,7 +99,7 @@ describe("hourly employee with time in / time out", () => {
     const hourlyEmp = { ...emp, daily_rate: 800, shift_start: "08:00:00", shift_end: "17:00:00", break_minutes: 60 } as unknown as Employee;
     const row = (date: string, time_in: string, time_out: string) => ({
       employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null, department: null, department_reviewed: true,
     });
     const { details } = buildPayslip({
       employee: hourlyEmp,
@@ -119,7 +119,7 @@ describe("day rate: late fines and undertime", () => {
   const e = { ...emp, daily_rate: 480, shift_start: "07:30:00", shift_end: "17:30:00", break_minutes: 120 } as unknown as Employee;
   const row = (date: string, time_in: string, time_out: string) => ({
     employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out, break_minutes: null, department: null, department_reviewed: true,
   });
   const pay = (...att: ReturnType<typeof row>[]) => buildPayslip({
     employee: e, run: { period_start: "2027-01-01", period_end: "2027-01-15", cutoff: 1 },
@@ -159,7 +159,7 @@ describe("contributions on the 2nd cutoff only, from the whole month", () => {
   const e = { ...emp, daily_rate: 480, shift_start: "07:30:00", shift_end: "17:30:00", break_minutes: 120 } as unknown as Employee;
   const day = (date: string) => ({
     employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null, department: null, department_reviewed: true,
   });
   const base = { employee: e, holidays: [], deductions: [], adjustments: [], overtime: [] };
   it("takes nothing on the 1st cutoff", () => {
@@ -212,7 +212,7 @@ describe("final pay of a terminated employee", () => {
     status: "terminated", separation_date: "2027-01-20", savings: 3_000 } as unknown as Employee;
   const day = (date: string) => ({
     employee_id: "e1", date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
-    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null,
+    overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in: "07:30:00", time_out: "17:30:00", break_minutes: null, department: null, department_reviewed: true,
   });
   const base = { employee: e, holidays: [], deductions: [], adjustments: [], overtime: [] };
   it("pays only up to the effective date and releases the whole savings", () => {
@@ -239,5 +239,32 @@ describe("notEmployedOn (rehire break)", () => {
     expect(notEmployedOn(e, "2026-12-23")).toBe(true);
     expect(notEmployedOn(e, "2027-01-04")).toBe(true);
     expect(notEmployedOn(e, "2026-01-04")).toBe(true);
+  });
+});
+
+describe("department breakdown", () => {
+  it("splits pay by the department of each day and per-person amounts by share", () => {
+    const e = { ...emp, shift_start: "07:30", shift_end: "17:30", break_minutes: 120, department: "GSM", departments: ["GSM", "PUREFOODS"], daily_allowance: 20 } as Employee;
+    const day = (date: string, department: string | null, time_in = "07:30:00") => ({
+      employee_id: e.id, date, status: "present" as const, hours_worked: 8, late_minutes: 0, undertime_minutes: 0,
+      overtime_hours: 0, night_diff_hours: 0, remarks: null, leave_type: null, time_in, time_out: "17:30:00", break_minutes: null,
+      department, department_reviewed: true,
+    });
+    const { details } = buildPayslip({
+      employee: e, run: { period_start: "2026-12-01", period_end: "2026-12-15", cutoff: 1 },
+      attendance: [day("2026-12-01", null), day("2026-12-02", "PUREFOODS", "07:50:00"), day("2026-12-03", "PUREFOODS")],
+      holidays: [], deductions: [], adjustments: [], overtime: [],
+    });
+    const d = details.departments!;
+    expect(d.map((x) => x.department)).toEqual(["GSM", "PUREFOODS"]);
+    expect(d.find((x) => x.department === "PUREFOODS")!.days).toBe(2);
+    expect(d.find((x) => x.department === "GSM")!.days).toBe(1);
+    const sum = (k: "grossPay" | "netPay" | "lateUndertimeDeduction" | "nonTaxableAllowances") => Math.round(d.reduce((t, x) => t + x[k], 0) * 100) / 100;
+    expect(sum("grossPay")).toBe(details.grossPay);
+    expect(sum("netPay")).toBe(details.netPay);
+    expect(sum("lateUndertimeDeduction")).toBe(details.lateUndertimeDeduction);
+    expect(sum("nonTaxableAllowances")).toBe(details.nonTaxableAllowances);
+    expect(d.find((x) => x.department === "PUREFOODS")!.lateUndertimeDeduction).toBeGreaterThan(0);
+    expect(d.find((x) => x.department === "PUREFOODS")!.nonTaxableAllowances).toBe(40);
   });
 });

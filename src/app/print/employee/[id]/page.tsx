@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { employeeDepartments } from "@/lib/departments";
 import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, money, todayPH, WEEKDAYS } from "@/lib/format";
 import { employeeName } from "@/lib/payroll";
@@ -88,7 +89,7 @@ export default async function Print201({ params }: PageProps<"/print/employee/[i
 
         <Section title="Employment">
           <Field label="Position" value={e.position} />
-          <Field label="Department" value={e.department} />
+          <Field label="Department" value={employeeDepartments(e).join(" + ") || null} />
           <Field label="Date hired" value={formatDate(e.hire_date)} />
           <Field label="Date separated" value={formatDate(e.separation_date)} />
           <Field label="Email" value={e.email} span={4} />

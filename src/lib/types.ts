@@ -11,7 +11,10 @@ export interface Employee {
   phone: string | null;
   email: string | null;
   position: string | null;
+  /** Main department. */
   department: string | null;
+  /** Every department the employee works in (main first). */
+  departments: string[];
   hire_date: string | null;
   separation_date: string | null;
   rehire_date?: string | null;
@@ -71,6 +74,10 @@ export interface AttendanceRow {
   time_in: string | null;
   time_out: string | null;
   break_minutes: number | null;
+  /** Department worked that day (empty = main department). */
+  department: string | null;
+  /** False while an admin still has to confirm the department of an uploaded day. */
+  department_reviewed: boolean;
 }
 
 export interface Deduction {
@@ -142,7 +149,48 @@ export interface EmployeeSnapshot {
 
 import type { PayItem, PayslipResult } from "./payroll";
 
+/**
+ * One department's share of a payslip: pay for the days worked there; per-person amounts (allowances other than
+ * the daily allowance, contributions, tax, loans) split by each department's share of earnings. Same field names as
+ * the payslip, so reports can show a share like a payslip.
+ */
+export interface DepartmentShare {
+  department: string;
+  days: number;
+  regularHours: number;
+  absenceDays: number;
+  notEmployedDays: number;
+  lateCount: number;
+  undertimeHours: number;
+  totalDeductions: number;
+  basicPay: number;
+  paidNotWorked: number;
+  notEmployedDeduction: number;
+  absenceDeduction: number;
+  lateUndertimeDeduction: number;
+  lateFines?: number;
+  undertimeDeduction?: number;
+  holidayRestDayPremium: number;
+  overtimePay: number;
+  nightDiffPay: number;
+  taxableAllowances: number;
+  nonTaxableAllowances: number;
+  grossPay: number;
+  sss: { employee: number; employer: number; ec: number; msc: number };
+  philhealth: { employee: number; employer: number };
+  pagibig: { employee: number; employer: number };
+  withholdingTax: number;
+  otherDeductions: number;
+  netPay: number;
+  /** This department's part of each payslip line (same weights as the totals above). */
+  taxableAllowanceItems: PayItem[];
+  nonTaxableAllowanceItems: PayItem[];
+  deductionItems: (PayItem & { deductionId?: string })[];
+}
+
 export interface PayslipDetails extends PayslipResult {
+  /** Split by department (one entry for someone who worked in one department only). */
+  departments?: DepartmentShare[];
   taxableAllowanceItems: PayItem[];
   nonTaxableAllowanceItems: PayItem[];
   /** Includes recurring deductions; `deductionId` links back to the loan/advance. */

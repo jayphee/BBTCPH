@@ -6,7 +6,7 @@ import DayRateField from "./DayRateField";
 import type { Branch } from "@/lib/supabase/server";
 import PhotoUpload from "@/components/PhotoUpload";
 
-const DEPARTMENTS = ["GSM", "PUREFOODS", "TAGKAWAYAN"];
+import { DEPARTMENTS, employeeDepartments } from "@/lib/departments";
 import SignaturePad from "@/components/SignaturePad";
 
 function Field({ name, label, e, type = "text", required, step }: {
@@ -81,11 +81,16 @@ export default function EmployeeForm({ employee: e, error, isSuper = true, branc
         </div>
         <Field name="position" label="Position" e={e} />
         <div>
-          <label className="label" htmlFor="department">Department *</label>
-          <select className="input" id="department" name="department" defaultValue={e?.department ?? ""} required>
-            <option value="" disabled>Choose a department</option>
-            {[...DEPARTMENTS, ...(e?.department && !DEPARTMENTS.includes(e.department) ? [e.department] : [])].map((d) => <option key={d}>{d}</option>)}
-          </select>
+          <div className="label">Department(s) *</div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 py-1.5 text-sm">
+            {[...DEPARTMENTS, ...employeeDepartments(e ?? { department: null }).filter((d) => !(DEPARTMENTS as readonly string[]).includes(d))].map((d) => (
+              <label key={d} className="inline-flex items-center gap-1.5">
+                <input type="checkbox" name="departments" value={d} defaultChecked={employeeDepartments(e ?? { department: null }).includes(d)} />
+                {d}
+              </label>
+            ))}
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">Tick every department this person works in. With more than one, the department is chosen for each day in Attendance.</p>
         </div>
         <div>
           <label className="label" htmlFor="status">Status</label>

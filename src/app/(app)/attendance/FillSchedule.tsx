@@ -5,7 +5,7 @@ export default function FillSchedule() {
   function fill() {
     document.querySelectorAll<HTMLInputElement>("input[data-default]").forEach((input) => {
       const row = input.closest("tr");
-      const status = row?.querySelector<HTMLSelectElement>("select");
+      const status = row?.querySelector<HTMLSelectElement>("select[name$='.status']");
       if (status && status.value !== "present") return;
       if (!input.value) input.value = input.dataset.default ?? "";
     });

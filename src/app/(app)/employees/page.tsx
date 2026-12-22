@@ -1,3 +1,4 @@
+import { employeeDepartments } from "@/lib/departments";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, money } from "@/lib/format";
@@ -78,7 +79,7 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/employ
                     {!gone && s?.status === "pending" && <span className="badge ml-2 bg-amber-100 text-amber-800">{s.kind === "terminated" ? "Termination" : "Resignation"} pending</span>}
                   </td>
                   <td>{e.position}</td>
-                  <td>{e.department}</td>
+                  <td>{employeeDepartments(e).join(" + ")}</td>
                   <td className="num">{`${money(e.daily_rate)}/day`}</td>
                   {gone
                     ? <><td>{formatDate(e.separation_date)}</td><td className="max-w-md truncate" title={s?.reason}>{s?.reason ?? "—"}</td></>

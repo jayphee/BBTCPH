@@ -13,19 +13,25 @@ export default function HighlightMissing({ formId }: { formId: string }) {
     const check = () => {
       let first: HTMLElement | null = null;
       form.querySelectorAll<HTMLTableRowElement>("tr[data-row]").forEach((row) => {
-        const status = row.querySelector<HTMLSelectElement>("select")?.value ?? "";
+        const status = row.querySelector<HTMLSelectElement>("select[name$='.status']")?.value ?? "";
         const tin = row.querySelector<HTMLInputElement>("input[name$='.time_in']");
         const tout = row.querySelector<HTMLInputElement>("input[name$='.time_out']");
         const hasIn = !!tin?.value, hasOut = !!tout?.value;
-        const missing = status === "present" && hasIn !== hasOut;
+        // Someone in more than one department must have the day's department chosen.
+        const dept = row.querySelector<HTMLSelectElement>("select[name$='.department']");
+        const noDept = status === "present" && !!dept && !dept.value && (hasIn || hasOut);
+        const missing = (status === "present" && hasIn !== hasOut) || noDept;
         const odd = status !== "present" && status !== "off" && (hasIn || hasOut);
+        dept?.classList.toggle("input-missing", noDept);
         row.classList.toggle("row-missing", missing);
         row.classList.toggle("row-check", odd);
-        tin?.classList.toggle("input-missing", missing && !hasIn);
-        tout?.classList.toggle("input-missing", missing && !hasOut);
+        const punch = status === "present" && hasIn !== hasOut;
+        tin?.classList.toggle("input-missing", punch && !hasIn);
+        tout?.classList.toggle("input-missing", punch && !hasOut);
         const tag = row.querySelector<HTMLElement>("[data-tag]");
         if (tag) {
-          tag.textContent = missing ? (hasIn ? "Missing time out" : "Missing time in") : odd ? "Times will be cleared on save" : "";
+          tag.textContent = punch ? (hasIn ? "Missing time out" : "Missing time in") : noDept ? "Choose department"
+            : odd ? "Times will be cleared on save" : "";
           tag.className = missing ? "badge ml-1 bg-red-100 text-red-800" : odd ? "badge ml-1 bg-amber-100 text-amber-800" : "hidden";
         }
         if (missing && !first) first = row;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { employeeDepartments } from "@/lib/departments";
 import { notFound } from "next/navigation";
 import { currentAdmin } from "@/lib/supabase/server";
 import { formatDate, memoNo, money, runTitle, todayPH } from "@/lib/format";
@@ -105,7 +106,7 @@ export default async function EmployeeProfile({ params, searchParams }: PageProp
         <div>
           <h1 className="h1">{employeeName(e)}</h1>
           <p className="text-sm text-slate-600">
-            {e.employee_no} · {e.position ?? "No position"}{e.department ? `, ${e.department}` : ""} ·{" "}
+            {e.employee_no} · {e.position ?? "No position"}{employeeDepartments(e).length ? `, ${employeeDepartments(e).join(" + ")}` : ""} ·{" "}
             {`${money(e.daily_rate)}/day`}{Number(e.daily_rate) <= minimumWage && " (minimum wage earner, no tax)"} · hired {formatDate(e.hire_date) || "—"}{e.rehire_date && `, rehired ${formatDate(e.rehire_date)}`} ·{" "}
             <Link className="link" href={`/savings/${e.id}`}>Savings ₱{money(e.savings ?? 0)}</Link>
             {e.status === "inactive" && <span className="badge ml-2 bg-slate-200 text-slate-700">Inactive</span>}

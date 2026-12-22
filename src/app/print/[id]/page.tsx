@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/supabase/server";
 import { formatDate, money } from "@/lib/format";
-import type { PayrollRun, Payslip } from "@/lib/types";
+import type { DepartmentShare, PayrollRun, Payslip } from "@/lib/types";
 import { round2 } from "@/lib/payroll";
 import PrintButton from "./PrintButton";
 import Logo from "@/components/Logo";
@@ -13,7 +13,7 @@ type BranchInfo = { name: string; address: string; tin: string };
 
 export default async function PrintPayslips({ params, searchParams }: PageProps<"/print/[id]">) {
   const { id } = await params;
-  const { employee } = await searchParams;
+  const { employee, department } = await searchParams;
   const supabase = await requireAdmin();
   const { data: run } = await supabase.from("payroll_runs").select("*").eq("id", id).maybeSingle();
   if (!run) notFound();
@@ -37,22 +37,33 @@ export default async function PrintPayslips({ params, searchParams }: PageProps<
   let q = supabase.from("payslips").select("*").eq("payroll_run_id", id);
   if (employee) q = q.eq("employee_id", String(employee));
   const { data } = await q;
-  const slips = ((data ?? []) as Payslip[]).sort((a, b) => a.employee_snapshot.name.localeCompare(b.employee_snapshot.name));
+  // ?department=GSM: payslips of everyone with pay in that department (a shared employee's payslip is still whole).
+  const slips = ((data ?? []) as Payslip[])
+    .filter((s) => !department || (s.details.departments?.length
+      ? s.details.departments.some((x) => x.department === String(department))
+      : (s.employee_snapshot.department || "No department") === String(department)))
+    .sort((a, b) => a.employee_snapshot.name.localeCompare(b.employee_snapshot.name));
+  // Someone who worked in more than one department gets one payslip per department.
+  const pages = slips.flatMap((slip) => (slip.details.departments?.length ?? 0) > 1
+    ? slip.details.departments!
+        .filter((share) => !department || share.department === String(department))
+        .map((share) => ({ slip, share: share as DepartmentShare | undefined }))
+    : [{ slip, share: undefined as DepartmentShare | undefined }]);
 
   return (
     <div className="mx-auto max-w-[216mm] bg-white print:max-w-none">
       <style>{`@page { size: ${paper.css}; margin: 10mm; } @media print { body { background: white; } .slip { height: ${half}mm; } }`}</style>
       <div className="flex items-center justify-between p-4 print:hidden">
         <p className="text-sm text-slate-600">
-          {slips.length} payslip{slips.length === 1 ? "" : "s"}. Each prints on one {paper.label} page: employee&apos;s copy on top,
+          {pages.length} payslip{pages.length === 1 ? "" : "s"}. Each prints on one {paper.label} page: employee&apos;s copy on top,
           company&apos;s copy below. Cut along the dashed line.
         </p>
         <PrintButton />
       </div>
-      {slips.map((s) => (
-        <div key={s.id} className="break-after-page last:break-after-auto">
-          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} branch={branch} copy="EMPLOYEE'S COPY" />
-          <PayslipCard slip={s} run={run as PayrollRun} mode={mode} branch={branch} copy="COMPANY'S COPY" />
+      {pages.map(({ slip: s, share }) => (
+        <div key={`${s.id}|${share?.department ?? ""}`} className="break-after-page last:break-after-auto">
+          <PayslipCard slip={s} share={share} run={run as PayrollRun} mode={mode} branch={branch} copy="EMPLOYEE'S COPY" />
+          <PayslipCard slip={s} share={share} run={run as PayrollRun} mode={mode} branch={branch} copy="COMPANY'S COPY" />
         </div>
       ))}
     </div>
@@ -67,10 +78,11 @@ function Row({ label, value, bold }: { label: string; value: number; bold?: bool
   );
 }
 
-function PayslipCard({ slip, run, copy, mode, branch }: {
-  slip: Payslip; run: PayrollRun; copy: string; mode: string; branch: BranchInfo | null;
+function PayslipCard({ slip, share, run, copy, mode, branch }: {
+  slip: Payslip; share?: DepartmentShare; run: PayrollRun; copy: string; mode: string; branch: BranchInfo | null;
 }) {
-  const d = slip.details;
+  // One department's payslip: that department's share of every line.
+  const d = (share ? { ...slip.details, ...share } : slip.details) as Payslip["details"];
   const e = slip.employee_snapshot;
   const t = d.thirteenth;
   // Order on the slip: gross salary, absent/late/undertime, net salary subtotal, then holiday pay, OT and the rest.
@@ -127,7 +139,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
               {branch.tin && <div>TIN: {branch.tin}</div>}
             </div>
           )}
-          <div className="font-semibold">{t ? "13TH MONTH PAY" : slip.final_pay ? "FINAL PAY" : "PAYSLIP"} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
+          <div className="font-semibold">{t ? "13TH MONTH PAY" : slip.final_pay ? "FINAL PAY" : "PAYSLIP"}{share ? ` · ${share.department}` : ""} <span className="ml-2 rounded border border-black px-1 text-[10px]">{copy}</span></div>
         </div>
         <div className="text-right">
           {branch && <div className="text-xs">Branch: <b>{branch.name}</b></div>}
@@ -137,7 +149,7 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
       </div>
       <div className="mb-2 grid grid-cols-2 gap-x-4">
         <div><b>{e.name}</b> ({e.employee_no})</div>
-        <div>Position: {e.position ?? ""}{e.department ? `, ${e.department}` : ""}</div>
+        <div>Position: {e.position ?? ""}{(share?.department ?? e.department) ? `, ${share?.department ?? e.department}` : ""}</div>
         <div>
           {e.daily_rate
             ? `Day rate: ${money(e.daily_rate)}`
@@ -164,7 +176,15 @@ function PayslipCard({ slip, run, copy, mode, branch }: {
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
-        <div className="text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+        <div>
+          <div className="text-sm font-bold">NET PAY: ₱ {money(d.netPay)}</div>
+          {share && (
+            <div className="text-[9px] text-slate-700">
+              {share.department} payslip ({slip.details.departments!.length} departments this cutoff). Contributions, tax and loans are
+              split by each department&apos;s share of earnings. All departments: net pay ₱{money(slip.details.netPay)}.
+            </div>
+          )}
+        </div>
         <div className="flex gap-6">
           <span>Mode of payment: <b className="uppercase">{mode}</b></span>
           <span>

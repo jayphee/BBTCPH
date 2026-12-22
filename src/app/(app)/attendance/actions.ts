@@ -28,6 +28,10 @@ export async function saveAttendance(date: string, formData: FormData) {
       time_out: timeOut,
       break_minutes: brk === "" ? null : Math.max(0, Math.min(240, Number(brk) || 0)),
       remarks: String(formData.get(`${id}.remarks`) ?? "").trim() || null,
+      // Department chosen for the day (only shown for employees in more than one department); saving confirms it.
+      department: String(formData.get(`${id}.department`) ?? "").trim() || null,
+      // Someone in more than one department (the form shows a department box) needs one chosen for a day worked.
+      department_reviewed: !(formData.has(`${id}.department`) && status === "present" && !String(formData.get(`${id}.department`) ?? "").trim()),
     };
   });
   // A "present" row with no times entered means nothing was recorded for that person: don't save it
